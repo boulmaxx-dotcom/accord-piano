@@ -247,13 +247,15 @@ function listenFrame(){
   if(rms>.008){const f=yin(buf,ac.sampleRate/2);if(f){const mf=69+12*Math.log2(f/440);m=Math.round(mf);det.cents=Math.round((mf-m)*100)}}
   det.stab=(m!==null&&m===det.lastM)?det.stab+1:0;det.lastM=m;det.m=m;
   if(t>muteUntil){
-    if(det.pend){ // une frappe vient d'être entendue : on attend que la fenêtre d'analyse ne contienne plus la note précédente
-      if(++det.pend.f>=4){if(m!==null&&det.stab>=2){det.cur=m;noteOn(m,det.pend.t,'mic')}det.pend=null}
-    }else if(m!==null&&det.stab>=2){
+    // une frappe = remontée nette du volume après l'extinction de la note précédente, quelle que soit la hauteur
+    if(!det.pend&&det.armed&&rms>Math.max(det.low*1.6,.012)){det.pend={t:t-.07,f:0};det.armed=false;det.peak=det.low=rms}
+    if(det.pend){ // on attend que la fenêtre d'analyse ne contienne plus la note précédente et que la hauteur soit stable (250 ms au plus)
+      det.pend.f++;
+      if(det.pend.f>=3&&m!==null&&det.stab>=2){det.cur=m;noteOn(m,det.pend.t,'mic');det.pend=null}
+      else if(det.pend.f>15)det.pend=null;
+    }else if(m!==null&&det.stab>=2){ // changement de note lié, sans remontée de volume
       const octJump=det.cur!==null&&m!==det.cur&&Math.abs(m-det.cur)%12===0;
-      const reattack=det.armed&&rms>Math.max(det.low*1.6,.012);
-      if(reattack){det.pend={t:t-.07,f:0};det.armed=false;det.peak=det.low=rms}
-      else if(m!==det.cur&&!octJump){det.cur=m;noteOn(m,t-.07,'mic')}
+      if(m!==det.cur&&!octJump){det.cur=m;noteOn(m,t-.07,'mic')}
     }
   }
   det.peak=Math.max(det.peak,rms);
