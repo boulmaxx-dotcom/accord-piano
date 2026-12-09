@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-09T09:51:18+01:00",
+  "count": 15,
+  "items": [
+    {
+      "id": "V410uuxOfhw",
+      "title": "Succession Main Theme - Piano Tutorial + SHEETS",
+      "file": "midi/Succession Main Theme - Piano Tutorial + SHEETS.mid",
+      "group": "YouTube MIDI",
+      "duration_sec": 101.23,
+      "note_count": 634,
+      "pitch_range": "F1 – D7",
+      "url": "https://www.youtube.com/watch?v=V410uuxOfhw",
+      "hasL": true
+    },
+    {
+      "id": "Tc1sN9T2kAo",
+      "title": "Mr Mme / Loïc NOTTET (PIANO TUTO) #pianotutorial",
+      "file": "midi/Mr Mme - Loïc NOTTET (PIANO TUTO) pianotutorial.mid",
+      "group": "Piano",
+      "duration_sec": 298.71,
+      "note_count": 2509,
+      "pitch_range": "D#1 – E7",
+      "url": "https://www.youtube.com/watch?v=Tc1sN9T2kAo",
+      "hasL": true
+    },
+    {
+      "id": "sbTVZMJ9Z2I",
+      "title": "Beethoven - Moonlight Sonata (1st Movement)",
+      "file": "midi/Beethoven - Moonlight Sonata (1st Movement).mid",
+      "group": "Piano",
+      "duration_sec": 444.44,
+      "note_count": 1160,
+      "pitch_range": "F1 – D#6",
+      "url": "https://www.youtube.com/watch?v=sbTVZMJ9Z2I",
+      "hasL": true
+    },
+    {
+      "id": "Lro1blmsi9A",
+      "title": "Unsquare Dance (Simply Brubeck) [Early-Intermediate Piano Tutorial]",
+      "file": "midi/Unsquare Dance (Simply Brubeck) [Early-Intermediate Piano Tutorial].mid",
+      "group": "Piano",
+      "duration_sec": 118.45,
+      "note_count": 392,
+      "pitch_range": "F2 – A6",
+      "url": "https://www.youtube.com/watch?v=Lro1blmsi9A",
+      "hasL": true
+    },
+    {
+      "id": "Iq6g_4AwUWs",
+      "title": "Star Wars - The Force Theme (Piano Version)",
+      "file": "midi/Star Wars - The Force Theme (Piano Version).mid",
+      "group": "Piano",
+      "duration_sec": 145.39,
+      "note_count": 1048,
+      "pitch_range": "A#0 – F7",
+      "url": "https://www.youtube.com/watch?v=Iq6g_4AwUWs",
+      "hasL": true
+    },
+    {
+      "id": "0NqHhXBtEhY",
+      "title": "Spider-Man Main Title | Spider-Man",
+      "file": "midi/Spider-Man Main Title - Spider-Man.mid",
+      "group": "Piano",
+      "duration_sec": 209.83,
+      "note_count": 1938,
+      "pitch_range": "A0 – A7",
+      "url": "https://www.youtube.com/watch?v=0NqHhXBtEhY",
+      "hasL": true
+    },
+    {
+      "id": "xYK4kT8wHP0",
+      "title": "Mia and Sebastian’s theme - La La Land (Piano Cover)",
+      "file": "midi/Mia and Sebastian s theme - La La Land (Piano Cover).mid",
+      "group": "Piano",
+      "duration_sec": 127.67,
+      "note_count": 626,
+      "pitch_range": "C#1 – G#6",
+      "url": "https://www.youtube.com/watch?v=xYK4kT8wHP0",
+      "hasL": true
+    },
+    {
+      "id": "tWOHU4E1FxM",
+      "title": "La bohème - Charles Aznavour - Piano solo",
+      "file": "midi/La bohème - Charles Aznavour - Piano solo.mid",
+      "group": "Piano",
+      "duration_sec": 185.7,
+      "note_count": 985,
+      "pitch_range": "F1 – G6",
+      "url": "https://www.youtube.com/watch?v=tWOHU4E1FxM",
+      "hasL": true
+    },
+    {
+      "id": "5hwFiShs8cs",
+      "title": "La La Land - Mia and Sebastian’s Theme (Piano Version)",
+      "file": "midi/La La Land - Mia and Sebastian s Theme (Piano Version).mid",
+      "group": "Piano",
+      "duration_sec": 96.0,
+      "note_count": 577,
+      "pitch_range": "B1 – F7",
+      "url": "https://www.youtube.com/watch?v=5hwFiShs8cs",
+      "hasL": true
+    },
+    {
+      "id": "JZxETP9qZ5M",
+      "title": "Édith Piaf - La Foule - Piano Cover & Sheet Music",
+      "file": "midi/Édith Piaf - La Foule - Piano Cover & Sheet Music.mid",
+      "group": "Piano",
+      "duration_sec": 192.67,
+      "note_count": 1547,
+      "pitch_range": "B1 – E6",
+      "url": "https://www.youtube.com/watch?v=JZxETP9qZ5M",
+      "hasL": true
+    },
+    {
+      "id": "DIBMPPg8SeE",
+      "title": "Joe Dassin - \"L'été indien\", variations pour piano",
+      "file": "midi/Joe Dassin - - L'été indien - , variations pour piano.mid",
+      "group": "Piano",
+      "duration_sec": 233.05,
+      "note_count": 1415,
+      "pitch_range": "C1 – G7",
+      "url": "https://www.youtube.com/watch?v=DIBMPPg8SeE",
+      "hasL": true
+    },
+    {
+      "id": "5D6whcwkw0o",
+      "title": "Homelander hallway but on piano",
+      "file": "midi/Homelander hallway but on piano.mid",
+      "group": "Piano",
+      "duration_sec": 63.36,
+      "note_count": 219,
+      "pitch_range": "C1 – G6",
+      "url": "https://www.youtube.com/watch?v=5D6whcwkw0o",
+      "hasL": true
+    },
+    {
+      "id": "6jSLH9CDPPQ",
+      "title": "Canon in D - Pachelbel",
+      "file": "midi/Canon in D - Pachelbel.mid",
+      "group": "Piano",
+      "duration_sec": 160.83,
+      "note_count": 1030,
+      "pitch_range": "D2 – F#6",
+      "url": "https://www.youtube.com/watch?v=6jSLH9CDPPQ",
+      "hasL": true
+    },
+    {
+      "id": "3TWyWhq9hVs",
+      "title": "Supertramp - Goodbye Stranger | Medium Piano  tutorial",
+      "file": "midi/Supertramp - Goodbye Stranger - Medium Piano tutorial.mid",
+      "group": "Piano",
+      "duration_sec": 67.33,
+      "note_count": 437,
+      "pitch_range": "A#1 – C6",
+      "url": "https://www.youtube.com/watch?v=3TWyWhq9hVs",
+      "hasL": true
+    },
+    {
+      "id": "p29JUpsOSTE",
+      "title": "Chopin - Nocturne in E Flat Major (Op. 9 No. 2)",
+      "file": "midi/Chopin - Nocturne in E Flat Major (Op. 9 No. 2).mid",
+      "group": "Piano",
+      "duration_sec": 296.34,
+      "note_count": 1412,
+      "pitch_range": "G#1 – D#7",
+      "url": "https://www.youtube.com/watch?v=p29JUpsOSTE",
+      "hasL": true
+    }
+  ]
+}
