@@ -333,9 +333,17 @@ const actx=()=>{
     prefetchPianoSamples();
     rawSamples.forEach((_,name)=>decodeSample(name));
   }
-  if(ac.state==='suspended')ac.resume();
+  if(ac.state!=='running')ac.resume().catch(()=>{});
   return ac;
 };
+/* iPhone : le son Web Audio suit le bouton silencieux et peut rester « interrompu » après un passage en arrière-plan,
+   surtout dans l'appli posée sur l'écran d'accueil. On demande une session « lecture » (iOS 17+) et on relance le son
+   à chaque toucher et à chaque retour dans l'appli. */
+function setAudioSession(t){try{if(navigator.audioSession&&navigator.audioSession.type!==t)navigator.audioSession.type=t}catch(e){}}
+setAudioSession('playback');
+const wakeAudio=()=>{if(ac&&ac.state!=='running')ac.resume().catch(()=>{})};
+['pointerdown','touchend','keydown'].forEach(ev=>addEventListener(ev,wakeAudio,{capture:true,passive:true}));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wakeAudio()});
 function stopAllTones(){
   if(!ac)return;
   const t=ac.currentTime;
@@ -408,11 +416,12 @@ async function startMic(){
   if(an)return true;
   if(!navigator.mediaDevices?.getUserMedia)return false;
   try{
+    setAudioSession('play-and-record');
     const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
     const c=actx();await c.resume();
     an=c.createAnalyser();an.fftSize=4096;c.createMediaStreamSource(st).connect(an);
     raw=new Float32Array(an.fftSize);buf=new Float32Array(an.fftSize/2);return true;
-  }catch(e){return false}
+  }catch(e){setAudioSession('playback');return false}
 }
 function yin(b,sr,thr=.15){
   const half=b.length>>1,d=new Float32Array(half);
