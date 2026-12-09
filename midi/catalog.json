@@ -1,15 +1,15 @@
 {
   "version": 1,
-  "updated_at": "2026-12-09T11:19:22+01:00",
-  "count": 15,
+  "updated_at": "2026-12-09T11:25:06+01:00",
+  "count": 13,
   "items": [
     {
       "id": "V410uuxOfhw",
       "title": "Succession Main Theme - Piano Tutorial + SHEETS",
       "file": "midi/Succession Main Theme - Piano Tutorial + SHEETS.mid",
       "group": "Piano",
-      "duration_sec": 101.23,
-      "note_count": 634,
+      "duration_sec": 96.23,
+      "note_count": 616,
       "pitch_range": "F1 – D7",
       "url": "https://www.youtube.com/watch?v=V410uuxOfhw",
       "hasL": true
@@ -34,17 +34,6 @@
       "note_count": 1160,
       "pitch_range": "F1 – D#6",
       "url": "https://www.youtube.com/watch?v=sbTVZMJ9Z2I",
-      "hasL": true
-    },
-    {
-      "id": "Lro1blmsi9A",
-      "title": "Unsquare Dance (Simply Brubeck) [Early-Intermediate Piano Tutorial]",
-      "file": "midi/Unsquare Dance (Simply Brubeck) [Early-Intermediate Piano Tutorial].mid",
-      "group": "Piano",
-      "duration_sec": 118.45,
-      "note_count": 392,
-      "pitch_range": "F2 – A6",
-      "url": "https://www.youtube.com/watch?v=Lro1blmsi9A",
       "hasL": true
     },
     {
@@ -89,17 +78,6 @@
       "note_count": 985,
       "pitch_range": "F1 – G6",
       "url": "https://www.youtube.com/watch?v=tWOHU4E1FxM",
-      "hasL": true
-    },
-    {
-      "id": "5hwFiShs8cs",
-      "title": "La La Land - Mia and Sebastian’s Theme (Piano Version)",
-      "file": "midi/La La Land - Mia and Sebastian s Theme (Piano Version).mid",
-      "group": "Piano",
-      "duration_sec": 96.0,
-      "note_count": 577,
-      "pitch_range": "B1 – F7",
-      "url": "https://www.youtube.com/watch?v=5hwFiShs8cs",
       "hasL": true
     },
     {

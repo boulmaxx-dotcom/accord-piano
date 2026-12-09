@@ -1007,18 +1007,29 @@ async function loadCatalog(restoreLast=true){
     const data=await r.json();
     if(data&&data.updated_at)catalogVer=String(data.updated_at);
     const items=Array.isArray(data)?data:(data&&Array.isArray(data.items)?data.items:[]);
+    const validIds=new Set();
     const added=[];
     for(const it of items){
       if(!it||!it.file)continue;
       const id='lib:'+(it.id||it.file);
+      validIds.add(id);
       if(LESSONS.some(x=>x.id===id))continue;
       const title=(it.title||it.file.replace(/^.*\//,'').replace(/\.(mid|midi)$/i,'')).trim();
       added.push({id,t:cleanTitle(title).slice(0,60),full:title,dur:+it.duration_sec||0,lv:it.group&&!/^(piano|youtube midi)$/i.test(it.group)?it.group:'Ma playlist',hasL:it.hasL!==false,midiUrl:it.file,tip:'Morceau MIDI : commencez main par main, en mode Attente, à 60 %.'});
     }
+    let changed=false;
+    for(let i=LESSONS.length-1;i>=0;i--){
+      const l=LESSONS[i];
+      if(!l.imported&&l.midiUrl&&!validIds.has(l.id)){LESSONS.splice(i,1);changed=true}
+    }
     if(added.length){
       const insertAt=LESSONS.findIndex(x=>!x.imported);
       LESSONS.splice(insertAt<0?LESSONS.length:insertAt,0,...added);
-      renderLessons();
+      changed=true;
+    }
+    if(changed){
+      if(S.lesson&&!LESSONS.includes(S.lesson))selectLesson(LESSONS[0],false);
+      else renderLessons();
     }
     if(restoreLast){
       const lastId=store.get('accord.last',null);
