@@ -226,7 +226,7 @@ function build(l){
   const ns=[];
   if(l.r){let b=0;l.r.forEach(([m,d])=>{ns.push({m,b,d,h:'R'});b+=d})}
   (l.l||[]).forEach(([m,b,d])=>ns.push({m,b,d,h:'L'}));
-  (l.abs||[]).forEach(([m,b,d,h])=>ns.push({m,b,d,h}));
+  (l.abs||[]).forEach(([m,b,d,h,v])=>ns.push({m,b,d,h,v:v||80}));
   ns.sort((a,b)=>a.b-b.b||a.m-b.m);
   l.notes=ns;l.beats=Math.max(...ns.map(n=>n.b+n.d));l.m0=l.m0||0;
   const lo=Math.min(...ns.map(n=>n.m)),hi=Math.max(...ns.map(n=>n.m));
@@ -246,15 +246,144 @@ const dbg=window.accordDebug={log:[],P,S};
 const bpmE=()=>S.lesson.bpm*S.pct/100;
 const active=n=>S.hands==='B'||n.h===S.hands;
 
-/* ---------- son ---------- */
-let ac=null;
-const actx=()=>{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac};
-function tone(m,when=0,dur=1,vol=.3){
-  try{const c=actx(),t=c.currentTime+when,f=440*2**((m-69)/12),len=Math.max(.5,Math.min(4,dur*1.4));
-    const g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.008);g.gain.exponentialRampToValueAtTime(.001,t+len);g.connect(c.destination);
-    [[1,'triangle',1],[2,'sine',.35],[3,'sine',.12],[4,'sine',.05]].forEach(([h,ty,a])=>{const o=c.createOscillator(),og=c.createGain();o.type=ty;o.frequency.value=f*h;og.gain.value=a;o.connect(og).connect(g);o.start(t);o.stop(t+len+.05)});
+/* ---------- son : vrai piano acoustique (Salamander Grand Piano — Yamaha C5, CC-BY 3.0) ---------- */
+let ac=null,pianoBus=null;
+const PIANO_SAMPLES=[
+  [21,'A0'],[24,'C1'],[27,'Ds1'],[30,'Fs1'],[33,'A1'],[36,'C2'],[39,'Ds2'],[42,'Fs2'],
+  [45,'A2'],[48,'C3'],[51,'Ds3'],[54,'Fs3'],[57,'A3'],[60,'C4'],[63,'Ds4'],[66,'Fs4'],
+  [69,'A4'],[72,'C5'],[75,'Ds5'],[78,'Fs5'],[81,'A5'],[84,'C6'],[87,'Ds6'],[90,'Fs6'],
+  [93,'A6'],[96,'C7'],[99,'Ds7'],[102,'Fs7'],[105,'A7'],[108,'C8']
+];
+const rawSamples=new Map(),decodedSamples=new Map(),decodingSamples=new Set(),activeVoices=new Set();
+let samplesPrefetched=false;
+
+function nearestSample(m){
+  let best=PIANO_SAMPLES[0],bestD=Math.abs(m-best[0]);
+  for(const s of PIANO_SAMPLES){const d=Math.abs(m-s[0]);if(d<bestD){best=s;bestD=d}}
+  return best;
+}
+function prefetchPianoSamples(){
+  if(samplesPrefetched)return;
+  samplesPrefetched=true;
+  PIANO_SAMPLES.forEach(([,name])=>{
+    fetch(`samples/piano/${name}.mp3`).then(r=>r.ok?r.arrayBuffer():null).then(ab=>{
+      if(!ab)return;
+      rawSamples.set(name,ab);
+      if(ac)decodeSample(name);
+    }).catch(()=>{});
+  });
+}
+function decodeSample(name){
+  if(!ac||decodedSamples.has(name)||decodingSamples.has(name))return;
+  const raw=rawSamples.get(name);
+  if(!raw)return;
+  decodingSamples.add(name);
+  ac.decodeAudioData(raw.slice(0)).then(buf=>{
+    decodedSamples.set(name,buf);
+    decodingSamples.delete(name);
+  }).catch(()=>{decodingSamples.delete(name)});
+}
+function makeRoomIR(c,dur=1.15,decay=3.2){
+  const len=Math.floor(c.sampleRate*dur),ir=c.createBuffer(2,len,c.sampleRate);
+  for(let ch=0;ch<2;ch++){
+    const d=ir.getChannelData(ch);
+    let lp=0;
+    for(let i=0;i<len;i++){
+      const env=Math.pow(1-i/len,decay);
+      const wn=(Math.random()*2-1)*env;
+      lp=lp*.72+wn*.28;
+      d[i]=lp;
+    }
+  }
+  return ir;
+}
+function initPianoBus(c){
+  if(pianoBus)return pianoBus;
+  const input=c.createGain();
+  const comp=c.createDynamicsCompressor();
+  comp.threshold.value=-14;comp.knee.value=18;comp.ratio.value=4;comp.attack.value=.003;comp.release.value=.18;
+  const dry=c.createGain();dry.gain.value=.92;
+  const wet=c.createGain();wet.gain.value=.16;
+  const master=c.createGain();master.gain.value=.95;
+  input.connect(dry).connect(comp);
+  try{
+    const conv=c.createConvolver();conv.buffer=makeRoomIR(c);
+    input.connect(conv).connect(wet).connect(comp);
+  }catch(e){}
+  comp.connect(master).connect(c.destination);
+  pianoBus=input;
+  return pianoBus;
+}
+const actx=()=>{
+  if(!ac){
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    initPianoBus(ac);
+    prefetchPianoSamples();
+    rawSamples.forEach((_,name)=>decodeSample(name));
+  }
+  if(ac.state==='suspended')ac.resume();
+  return ac;
+};
+function stopAllTones(){
+  if(!ac)return;
+  const t=ac.currentTime;
+  activeVoices.forEach(v=>{
+    try{
+      v.g.gain.cancelScheduledValues(t);
+      v.g.gain.setValueAtTime(Math.max(.0005,v.g.gain.value),t);
+      v.g.gain.exponentialRampToValueAtTime(.0005,t+.12);
+      v.src.stop(t+.15);
+    }catch(e){}
+  });
+  activeVoices.clear();
+}
+function tone(m,when=0,dur=1,vol=.65,vel=85){
+  try{
+    const c=actx(),t=c.currentTime+when,bus=initPianoBus(c);
+    const [baseM,name]=nearestSample(m);
+    const buf=decodedSamples.get(name);
+    const vNorm=Math.max(.2,Math.min(1.25,(vel||85)/95));
+    const gainLvl=Math.min(1.15,vol*vNorm);
+    const hold=Math.max(.14,Math.min(6,dur));
+    const release=m<48?.55:m<72?.42:.30;
+    if(buf){
+      const src=c.createBufferSource();
+      src.buffer=buf;
+      src.playbackRate.value=2**((m-baseM)/12);
+      const filt=c.createBiquadFilter();
+      filt.type='lowpass';
+      filt.frequency.value=Math.min(18000,2600+vNorm*11000+(m-21)*45);
+      const g=c.createGain();
+      g.gain.setValueAtTime(.0001,t);
+      g.gain.linearRampToValueAtTime(gainLvl,t+.003);
+      g.gain.setValueAtTime(gainLvl,t+hold);
+      g.gain.exponentialRampToValueAtTime(.0008,t+hold+release);
+      let tail=g;
+      if(c.createStereoPanner){
+        const pan=c.createStereoPanner();
+        pan.pan.value=Math.max(-.28,Math.min(.28,((m-60)/44)*.28));
+        g.connect(pan).connect(bus);
+        tail=pan;
+      }else g.connect(bus);
+      src.connect(filt).connect(g);
+      const voice={src,g};
+      activeVoices.add(voice);
+      src.onended=()=>{activeVoices.delete(voice);try{src.disconnect();filt.disconnect();g.disconnect();if(tail!==g)tail.disconnect()}catch(e){}};
+      src.start(t);
+      src.stop(t+Math.min(buf.duration/src.playbackRate.value,hold+release+.05));
+      return;
+    }
+    decodeSample(name);
+    /* Repli doux pendant les toutes premières millisecondes avant décodage des samples */
+    const f=440*2**((m-69)/12),len=Math.max(.35,Math.min(2.5,hold+release));
+    const filt=c.createBiquadFilter();filt.type='lowpass';filt.frequency.setValueAtTime(Math.min(6000,f*5),t);filt.frequency.exponentialRampToValueAtTime(Math.max(400,f*1.4),t+len);
+    const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(gainLvl*.45,t+.004);g.gain.exponentialRampToValueAtTime(.0008,t+len);
+    filt.connect(g).connect(bus);
+    [[1,'triangle',.8],[2,'sine',.25]].forEach(([h,ty,a])=>{const o=c.createOscillator(),og=c.createGain();o.type=ty;o.frequency.value=f*h;og.gain.value=a;o.connect(og).connect(filt);o.start(t);o.stop(t+len+.04)});
   }catch(e){}
 }
+prefetchPianoSamples();
+['pointerdown','keydown'].forEach(ev=>addEventListener(ev,()=>{try{actx()}catch(e){}},{once:true,passive:true}));
 function click(acc){
   try{const c=actx(),t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.frequency.value=acc?1600:1100;
     g.gain.setValueAtTime(.22,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.06)}catch(e){}
@@ -328,13 +457,14 @@ async function startUsb(){
 const fresh=()=>({ok:false,wrong:[],off:null,miss:false,hold:null,auto:false,unv:false});
 function resetFrom(b){S.lesson.notes.forEach((n,i)=>{if(n.b>=b-1e-6)P.res[i]=fresh()});P.done=false;P.hold=null;P.extra=0}
 function seek(b,quiet){
+  stopAllTones();
   const L=S.lesson;P.pos=Math.max(0,Math.min(L.beats,b));P.from=P.pos;P.count=null;resetFrom(P.pos);
   if(!quiet)hideOv();
 }
 function boundaries(){const L=S.lesson;if(L._bs)return L._bs;const out=[0];for(let b=L.m0||L.meas;b<L.beats-1e-6;b+=L.meas)out.push(b);return L._bs=out}
 function measAt(b){const bs=boundaries();let k=0;for(let i=0;i<bs.length;i++){if(bs[i]<=b+1e-6)k=i;else break}return k}
 function setPlaying(on){
-  P.playing=on;if(on)hideOv();$('#play').textContent=on?(phone?'❚❚':'❚❚ Pause'):(phone?'▶':'▶ Lecture');
+  P.playing=on;if(!on)stopAllTones();if(on)hideOv();$('#play').textContent=on?(phone?'❚❚':'❚❚ Pause'):(phone?'▶':'▶ Lecture');
   if(on){actx();P.last=now();
     if(P.done||P.pos>=S.lesson.beats-1e-6)seek(0,true);
     if(S.mode==='tempo'&&!P.demo){P.count={end:P.pos,beats:Math.max(2,Math.round(S.lesson.meas*2))};P.pos-=P.count.beats}
@@ -361,7 +491,7 @@ function update(){
   if(S.metro||counting){if(Math.floor(np+1e-9)>Math.floor(P.pos+1e-9))click(((Math.floor(np)-L.m0)%L.meas+L.meas)%L.meas<1)}
   if(counting&&np>=P.count.end)P.count=null;
   L.notes.forEach((n,i)=>{const r=P.res[i];
-    if(n.b>=P.pos-1e-9&&n.b<np&&!r.auto&&(P.demo||(!active(n)&&S.accomp))){r.auto=true;tone(n.m,0,n.d/bps,active(n)?.3:.2);flash[n.m]={t,c:HC[n.h]}}});
+    if(n.b>=P.pos-1e-9&&n.b<np&&!r.auto&&(P.demo||(!active(n)&&S.accomp))){r.auto=true;tone(n.m,0,n.d/bps,active(n)?.72:.45,n.v||82);flash[n.m]={t,c:HC[n.h]}}});
   if(S.loop&&S.A!==null&&S.B!==null&&np>=S.B){np=S.A;resetFrom(S.A)}
   P.pos=np;
   if(np>=L.beats+.25){P.pos=L.beats;setPlaying(false);if(P.demo){stopDemo()}else finish()}
@@ -582,8 +712,8 @@ function parseMidi(ab){
       else if(st===0xF0||st===0xF7){p+=vlq()}
       else{const ty=st&0xF0,ch=st&15,a=d.getUint8(p++),v=(ty===0xC0||ty===0xD0)?0:d.getUint8(p++);
         if(ch===9)continue;
-        if(ty===0x90&&v>0)(on[a]=on[a]||[]).push(tick);
-        else if(ty===0x80||(ty===0x90&&v===0)){const s=on[a]&&on[a].shift();if(s!==undefined)ns.push({m:a,b:s/div,d:Math.max(.05,(tick-s)/div)})}}
+        if(ty===0x90&&v>0)(on[a]=on[a]||[]).push([tick,v]);
+        else if(ty===0x80||(ty===0x90&&v===0)){const p0=on[a]&&on[a].shift();if(p0!==undefined)ns.push({m:a,b:p0[0]/div,d:Math.max(.05,(tick-p0[0])/div),v:p0[1]})}}
     }
     p=end;if(ns.length)tracks.push(ns);
   }
@@ -593,7 +723,7 @@ function parseMidi(ab){
 /* Bibliothèque « Mes morceaux » : les MIDI importés restent dans le navigateur du téléphone */
 function midiSpec(mid,fname){
   const abs=[];
-  mid.tracks.forEach((tr,k)=>tr.forEach(n=>{if(n.m<21||n.m>108)return;const h=mid.tracks.length>=2?(k===0?'R':k===1?'L':(n.m>=60?'R':'L')):(n.m>=60?'R':'L');abs.push([n.m,+n.b.toFixed(3),+n.d.toFixed(3),h])}));
+  mid.tracks.forEach((tr,k)=>tr.forEach(n=>{if(n.m<21||n.m>108)return;const h=mid.tracks.length>=2?(k===0?'R':k===1?'L':(n.m>=60?'R':'L')):(n.m>=60?'R':'L');abs.push([n.m,+n.b.toFixed(3),+n.d.toFixed(3),h,n.v||80])}));
   if(!abs.length)throw new Error('aucune note jouable au piano.');
   const meas=mid.ts?mid.ts[0]*4/mid.ts[1]:4,first=Math.min(...abs.map(a=>a[1])),shift=Math.floor(first/meas)*meas;
   abs.forEach(a=>a[1]=+(a[1]-shift).toFixed(3));
