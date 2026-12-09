@@ -370,7 +370,24 @@ const wakeAudio=()=>{
   }catch(e){}
 };
 ['mousedown','click','touchend','keydown'].forEach(ev=>addEventListener(ev,wakeAudio,{capture:true}));
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ac)wakeAudio()});
+/* Empêche la mise en veille de l'écran pendant l'écoute, la lecture ou un aperçu (Screen Wake Lock API) */
+let wakeLock=null,wakeBusy=false;
+async function syncWakeLock(){
+  const need=Boolean(P.playing||P.demo||previewId);
+  if(!need){
+    if(wakeLock){const wl=wakeLock;wakeLock=null;wl.release().catch(()=>{})}
+    return;
+  }
+  if(!navigator.wakeLock||wakeLock||wakeBusy||document.visibilityState!=='visible')return;
+  wakeBusy=true;
+  try{
+    const wl=await navigator.wakeLock.request('screen');
+    if(!(P.playing||P.demo||previewId)){wl.release().catch(()=>{});return}
+    wakeLock=wl;
+    wl.addEventListener('release',()=>{if(wakeLock===wl)wakeLock=null});
+  }catch(e){}finally{wakeBusy=false}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(ac)wakeAudio();syncWakeLock()}});
 function stopAllTones(){
   if(!ac)return;
   const t=ac.currentTime;
@@ -519,7 +536,7 @@ function seek(b,quiet){
 function boundaries(){const L=S.lesson;if(L._bs)return L._bs;const out=[0];for(let b=L.m0||L.meas;b<L.beats-1e-6;b+=L.meas)out.push(b);return L._bs=out}
 function measAt(b){const bs=boundaries();let k=0;for(let i=0;i<bs.length;i++){if(bs[i]<=b+1e-6)k=i;else break}return k}
 function setPlaying(on){
-  P.playing=on;if(!on)stopAllTones();if(on)hideOv();$('#play').textContent=on?(phone?'❚❚':'❚❚ Pause'):(phone?'▶':'▶ Lecture');
+  P.playing=on;if(!on)stopAllTones();syncWakeLock();if(on)hideOv();$('#play').textContent=on?(phone?'❚❚':'❚❚ Pause'):(phone?'▶':'▶ Lecture');
   if(on){actx();P.last=now();
     if(P.done||P.pos>=S.lesson.beats-1e-6)seek(0,true);
     if(S.mode==='tempo'&&!P.demo){P.count={end:P.pos,beats:Math.max(2,Math.round(S.lesson.meas*2))};P.pos-=P.count.beats}
@@ -970,7 +987,7 @@ async function ensureLoaded(l){
 }
 function stopPreview(){
   if(previewTimer){clearTimeout(previewTimer);previewTimer=null}
-  if(previewId){previewId=null;stopAllTones();renderLessons()}
+  if(previewId){previewId=null;stopAllTones();syncWakeLock();renderLessons()}
 }
 async function previewLesson(l){
   if(!l)return;
@@ -978,7 +995,7 @@ async function previewLesson(l){
   stopPreview();
   if(P.playing)setPlaying(false);
   const seq=++previewSeq;
-  previewId=l.id;renderLessons();
+  previewId=l.id;syncWakeLock();renderLessons();
   setStatus(`Aperçu de « ${l.t} »…`);
   try{
     const c=actx();wakeAudio();
@@ -996,9 +1013,9 @@ async function previewLesson(l){
       if(when+d>lastSec)lastSec=when+d;
     }
     const stopAfter=Math.min(maxSec+1.2,Math.max(1.5,lastSec+.4))*1000;
-    previewTimer=setTimeout(()=>{if(previewId===l.id){previewId=null;previewTimer=null;renderLessons();setStatus(lessonInfo())}},stopAfter);
+    previewTimer=setTimeout(()=>{if(previewId===l.id){previewId=null;previewTimer=null;syncWakeLock();renderLessons();setStatus(lessonInfo())}},stopAfter);
   }catch(err){
-    if(previewId===l.id){previewId=null;renderLessons()}
+    if(previewId===l.id){previewId=null;syncWakeLock();renderLessons()}
     setStatus(`Aperçu impossible pour « ${l.t} » : ${err.message}`);
   }
 }
