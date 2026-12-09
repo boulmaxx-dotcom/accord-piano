@@ -12,7 +12,12 @@ Appli de piano à notes qui tombent qui écoute et corrige. Une seule page HTML,
 - Barre de défilement pour revenir en arrière, glissement des notes, flèches ← →, boucle A-B, tempo de 30 à 150 %, métronome.
 - Travail main par main, l'appli peut jouer l'autre main.
 - Bilan en fin de morceau : notes justes, notes confondues, hésitations, conseils.
-- 7 morceaux intégrés et import de fichiers MIDI (1re piste = main droite, 2e = main gauche).
+- Son de piano à queue acoustique (**Salamander Grand Piano — Yamaha C5**) avec nuances (vélocités MIDI) et pédale de sustain (`CC64`) en écoute.
+- Catalogue MIDI synchronisé (`midi/catalog.json`), aperçu rapide (`▶`, extrait 7 s), reprise sur le dernier morceau joué, onglet **Récents**, recherche instantanée et import local de fichiers MIDI.
+
+## Crédits audio
+
+- Échantillons de piano : **Salamander Grand Piano** (Yamaha C5) par Alexander Holm, sous licence [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 ## Utiliser en local
 

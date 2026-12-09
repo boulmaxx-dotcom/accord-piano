@@ -36,9 +36,19 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .file input{position:absolute;opacity:0;width:1px;height:1px}
 label.inl{display:inline-flex;gap:8px;align-items:center;font-size:15px;white-space:nowrap}
 input[type=checkbox]{accent-color:var(--felt);width:20px;height:20px}
+.libBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 max(4vw,16px) 8px}
+.libBar .seg button{min-height:36px;padding:0 12px;font-size:14px}
+.libBar #refreshCat{min-height:36px;padding:0 12px;font-size:16px}
+.libBar input[type=search]{flex:1 1 160px;max-width:300px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:14px Inter,sans-serif}
+.libBar input[type=search]:focus{outline:2px solid var(--lh);outline-offset:1px}
 .lessons{display:flex;gap:10px;overflow-x:auto;padding:4px max(4vw,16px) 16px;scroll-snap-type:x proximity}
-.lessons button{flex:none;scroll-snap-align:start;text-align:left;padding:10px 14px;min-width:170px;line-height:1.3;display:block;position:relative}
-.lessons .del{position:absolute;top:2px;right:4px;font-style:normal;font-size:18px;line-height:1;padding:4px 6px;opacity:.55;cursor:pointer}.lessons .del:hover{opacity:1}
+.lessons button{flex:none;scroll-snap-align:start;text-align:left;padding:10px 44px 10px 14px;min-width:190px;line-height:1.3;display:block;position:relative}
+.lessons .prv{position:absolute;top:50%;right:10px;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-style:normal;font-size:11px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .12s,background .12s}
+.lessons .prv:hover{transform:translateY(-50%) scale(1.08);background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lessons button[aria-pressed=true] .prv{background:rgba(255,255,255,.16);color:var(--bg);border-color:rgba(255,255,255,.32)}
+.lessons .prv.on,.lessons button[aria-pressed=true] .prv.on{background:var(--felt);color:#fff;border-color:var(--felt)}
+.lessons .del{position:absolute;top:2px;right:4px;font-style:normal;font-size:16px;line-height:1;padding:2px 5px;opacity:.55;cursor:pointer}.lessons .del:hover{opacity:1}
+.lessons .empty{color:var(--mute);font-size:14px;padding:10px 4px;grid-column:1/-1}
 .lessons b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
 .lessons span{font:400 13px Inter,sans-serif;color:var(--mute)}
 .lessons button[aria-pressed=true] span{color:inherit;opacity:.85}
@@ -88,8 +98,9 @@ kbd{font:600 13px Inter,sans-serif;border:1px solid var(--line);border-radius:4p
 .sheetHead b{font:800 22px Archivo,Inter,sans-serif}
 .sheet .top{padding:0 0 12px}.sheet h1{display:none}
 .sheet{overflow-x:hidden}
-.sheet .lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));overflow:visible;padding:0 0 12px}
-.sheet .lessons button{min-width:0;max-width:100%;overflow:hidden}
+.sheet .libBar{padding:0 0 10px}
+.sheet .lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));overflow:visible;padding:0 0 12px}
+.sheet .lessons button{min-width:0;max-width:100%;overflow:hidden;padding-right:42px}
 .sheet .lessons b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere;font-size:14px}
 .sheet .lessons button>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lessons button.mine{padding-right:28px}
@@ -129,6 +140,14 @@ html.phone .fig{flex:1 1 auto;height:auto;min-height:0}html.phone .status{displa
     <label class="file">Importer un MIDI<input id="midiFile" type="file" multiple accept=".mid,.midi,audio/midi"></label>
   </div>
 </header>
+<div class="libBar" id="libBar">
+  <div class="seg" role="group" aria-label="Filtre des morceaux">
+    <button id="fAll" aria-pressed="true">Tous</button>
+    <button id="fRec" aria-pressed="false">Récents</button>
+  </div>
+  <input id="lessonSearch" type="search" placeholder="Rechercher un morceau…" aria-label="Rechercher un morceau">
+  <button id="refreshCat" title="Actualiser la liste des morceaux" aria-label="Actualiser le catalogue">↻</button>
+</div>
 <nav class="lessons" id="lessons" aria-label="Morceaux"></nav>
 <main class="stage">
   <section class="inst" aria-label="Piano">
@@ -238,7 +257,7 @@ function build(l){
   const ns=[];
   if(l.r){let b=0;l.r.forEach(([m,d])=>{ns.push({m,b,d,h:'R'});b+=d})}
   (l.l||[]).forEach(([m,b,d])=>ns.push({m,b,d,h:'L'}));
-  (l.abs||[]).forEach(([m,b,d,h,v])=>ns.push({m,b,d,h,v:v||80}));
+  (l.abs||[]).forEach(([m,b,d,h,v,sd])=>ns.push({m,b,d,h,v:v||80,sd:sd||d}));
   ns.sort((a,b)=>a.b-b.b||a.m-b.m);
   l.notes=ns;l.beats=Math.max(...ns.map(n=>n.b+n.d));l.m0=l.m0||0;
   const lo=Math.min(...ns.map(n=>n.m)),hi=Math.max(...ns.map(n=>n.m));
@@ -513,7 +532,7 @@ function update(){
   if(S.metro||counting){if(Math.floor(np+1e-9)>Math.floor(P.pos+1e-9))click(((Math.floor(np)-L.m0)%L.meas+L.meas)%L.meas<1)}
   if(counting&&np>=P.count.end)P.count=null;
   L.notes.forEach((n,i)=>{const r=P.res[i];
-    if(n.b>=P.pos-1e-9&&n.b<np&&!r.auto&&(P.demo||(!active(n)&&S.accomp))){r.auto=true;tone(n.m,0,n.d/bps,active(n)?.72:.45,n.v||82);flash[n.m]={t,c:HC[n.h]}}});
+    if(n.b>=P.pos-1e-9&&n.b<np&&!r.auto&&(P.demo||(!active(n)&&S.accomp))){r.auto=true;tone(n.m,0,(n.sd||n.d)/bps,active(n)?.72:.45,n.v||82);flash[n.m]={t,c:HC[n.h]}}});
   if(S.loop&&S.A!==null&&S.B!==null&&np>=S.B){np=S.A;resetFrom(S.A)}
   P.pos=np;
   if(np>=L.beats+.25){P.pos=L.beats;setPlaying(false);if(P.demo){stopDemo()}else finish()}
@@ -720,11 +739,11 @@ function parseMidi(ab){
   if(str(4)!=='MThd')throw new Error('Ce fichier n\'est pas un MIDI.');
   const hl=d.getUint32(p);p+=4;const nt=d.getUint16(p+2),div=d.getUint16(p+4);p+=hl;
   if(div&0x8000)throw new Error('Format de temps SMPTE non géré.');
-  let tempo=500000,tSet=false,ts=null;const tracks=[];
+  let tempo=500000,tSet=false,ts=null;const tracks=[],pedals=[];
   for(let k=0;k<nt&&p+8<=d.byteLength;k++){
     const id=str(4),len=d.getUint32(p);p+=4;const end=Math.min(d.byteLength,p+len);
     if(id!=='MTrk'){p=end;continue}
-    let tick=0,rs=0;const on={},ns=[];
+    let tick=0,rs=0,pedOn=null;const on={},ns=[];
     const vlq=()=>{let v=0,b;do{b=d.getUint8(p++);v=(v<<7)|(b&127)}while(b&128&&p<end);return v};
     while(p<end){
       tick+=vlq();let st=d.getUint8(p);
@@ -735,13 +754,19 @@ function parseMidi(ab){
       else if(st===0xF0||st===0xF7){p+=vlq()}
       else{const ty=st&0xF0,ch=st&15,a=d.getUint8(p++),v=(ty===0xC0||ty===0xD0)?0:d.getUint8(p++);
         if(ch===9)continue;
-        if(ty===0x90&&v>0)(on[a]=on[a]||[]).push([tick,v]);
+        if(ty===0xB0&&a===64){
+          if(v>=64&&pedOn===null)pedOn=tick;
+          else if(v<64&&pedOn!==null){if(tick>pedOn)pedals.push([pedOn/div,tick/div]);pedOn=null}
+        }
+        else if(ty===0x90&&v>0)(on[a]=on[a]||[]).push([tick,v]);
         else if(ty===0x80||(ty===0x90&&v===0)){const p0=on[a]&&on[a].shift();if(p0!==undefined)ns.push({m:a,b:p0[0]/div,d:Math.max(.05,(tick-p0[0])/div),v:p0[1]})}}
     }
+    if(pedOn!==null&&tick>pedOn)pedals.push([pedOn/div,tick/div]);
     p=end;if(ns.length)tracks.push(ns);
   }
   if(!tracks.length)throw new Error('Aucune note trouvée dans ce fichier.');
-  return {tracks,bpm:Math.round(60e6/tempo),ts};
+  pedals.sort((a,b)=>a[0]-b[0]);
+  return {tracks,bpm:Math.round(60e6/tempo),ts,pedals};
 }
 /* Séparation réaliste main gauche / main droite (DP + contraintes physiques : ≤ 5 doigts, empan ≤ 14 demi-tons) */
 function splitHandsDP(items){
@@ -839,6 +864,25 @@ function enforcePhysicalHands(items){
     }
   }
 }
+function applySustainSound(items,pedals){
+  items.forEach(n=>{n.sd=n.d});
+  if(pedals&&pedals.length){
+    let pi=0;
+    for(const n of items){
+      const end=n.b+n.d;
+      while(pi<pedals.length&&pedals[pi][1]<n.b)pi++;
+      for(let j=pi;j<pedals.length&&pedals[j][0]<=end+.06;j++){
+        if(pedals[j][1]>end)n.sd=Math.min(12,Math.max(n.sd,pedals[j][1]-n.b));
+      }
+    }
+  }
+  const byPitch={};
+  for(const n of items){
+    const prev=byPitch[n.m];
+    if(prev&&prev.b+prev.sd>n.b)prev.sd=Math.max(prev.d,n.b-prev.b-.01);
+    byPitch[n.m]=n;
+  }
+}
 /* Bibliothèque « Mes morceaux » : les MIDI importés restent dans le navigateur du téléphone */
 function midiSpec(mid,fname){
   const items=[];
@@ -850,7 +894,8 @@ function midiSpec(mid,fname){
   if(!items.length)throw new Error('aucune note jouable au piano.');
   if(mid.tracks.length===1)splitHandsDP(items);
   enforcePhysicalHands(items);
-  const abs=items.map(n=>[n.m,+n.b.toFixed(3),+Math.max(.02,n.d).toFixed(3),n.h,n.v]);
+  applySustainSound(items,mid.pedals||[]);
+  const abs=items.map(n=>[n.m,+n.b.toFixed(3),+Math.max(.02,n.d).toFixed(3),n.h,n.v,+Math.max(n.d,n.sd||n.d).toFixed(3)]);
   const meas=mid.ts?mid.ts[0]*4/mid.ts[1]:4,first=Math.min(...abs.map(a=>a[1])),shift=Math.floor(first/meas)*meas;
   abs.forEach(a=>a[1]=+(a[1]-shift).toFixed(3));
   const name=fname.replace(/\.(mid|midi)$/i,'').replace(/[_-]+/g,' ').trim().slice(0,40);
@@ -888,27 +933,77 @@ function mineDelete(id){
   if(S.lesson===L)selectLesson(LESSONS[0]);else renderLessons();
 }
 /* Catalogue distant (dossier midi/ du dépôt GitHub Pages, chargé à la demande) */
-let catalogSeq=0,catalogVer=String(Date.now());
-async function selectLesson(l){
+let catalogSeq=0,catalogVer=String(Date.now()),previewId=null,previewTimer=null,previewSeq=0;
+let recent=store.get('accord.recent',[]),libFilter='all',libQuery='';
+const normTxt=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+
+function rememberLesson(l){
+  if(!l||!l.id)return;
+  store.set('accord.last',l.id);
+  recent=[l.id,...recent.filter(x=>x!==l.id)].slice(0,10);
+  store.set('accord.recent',recent);
+}
+async function ensureLoaded(l){
+  if(!l)return false;
+  if(l.notes)return true;
+  if(!l.midiUrl)return false;
+  const url=l.midiUrl.split('/').map(encodeURIComponent).join('/')+'?v='+encodeURIComponent(catalogVer);
+  const r=await fetch(url,{cache:'no-cache'});
+  if(!r.ok)throw new Error(`HTTP ${r.status}`);
+  const sp=midiSpec(parseMidi(await r.arrayBuffer()),l.t+'.mid');
+  Object.assign(l,build({...sp,id:l.id,t:l.t,lv:l.lv,tip:l.tip,abs:sp.abs.map(a=>a.slice())}));
+  return true;
+}
+function stopPreview(){
+  if(previewTimer){clearTimeout(previewTimer);previewTimer=null}
+  if(previewId){previewId=null;stopAllTones();renderLessons()}
+}
+async function previewLesson(l){
   if(!l)return;
+  if(previewId===l.id){stopPreview();return}
+  stopPreview();
+  if(P.playing)setPlaying(false);
+  const seq=++previewSeq;
+  previewId=l.id;renderLessons();
+  setStatus(`Aperçu de « ${l.t} »…`);
+  try{
+    actx();wakeAudio();
+    await ensureLoaded(l);
+    if(seq!==previewSeq||previewId!==l.id)return;
+    const bps=(l.bpm||120)/60,t0=l.notes.length?l.notes[0].b:0,maxSec=7.5;
+    let lastSec=0;
+    for(const n of l.notes){
+      const when=(n.b-t0)/bps;
+      if(when<0)continue;
+      if(when>maxSec)break;
+      const d=Math.min((n.sd||n.d)/bps,Math.max(.35,maxSec+.6-when));
+      tone(n.m,when,d,.7,n.v||82);
+      if(when+d>lastSec)lastSec=when+d;
+    }
+    const stopAfter=Math.min(maxSec+1.2,Math.max(1.5,lastSec+.4))*1000;
+    previewTimer=setTimeout(()=>{if(previewId===l.id){previewId=null;previewTimer=null;renderLessons();setStatus(lessonInfo())}},stopAfter);
+  }catch(err){
+    if(previewId===l.id){previewId=null;renderLessons()}
+    setStatus(`Aperçu impossible pour « ${l.t} » : ${err.message}`);
+  }
+}
+async function selectLesson(l,remember=true){
+  if(!l)return;
+  stopPreview();
   if(l.midiUrl&&!l.notes){
     const seq=++catalogSeq;
     setStatus(`Chargement de « ${l.t} »…`);
     try{
-      const url=l.midiUrl.split('/').map(encodeURIComponent).join('/')+'?v='+encodeURIComponent(catalogVer);
-      const r=await fetch(url,{cache:'no-cache'});
-      if(!r.ok)throw new Error(`HTTP ${r.status}`);
-      const sp=midiSpec(parseMidi(await r.arrayBuffer()),l.t+'.mid');
-      Object.assign(l,build({...sp,id:l.id,t:l.t,lv:l.lv,tip:l.tip,abs:sp.abs.map(a=>a.slice())}));
+      await ensureLoaded(l);
       if(seq!==catalogSeq)return;
     }catch(err){setStatus(`Impossible de charger « ${l.t} » : ${err.message}`);return}
   }
-  pick(l);
+  pick(l,remember);
 }
-async function loadCatalog(){
+async function loadCatalog(restoreLast=true){
   try{
     const r=await fetch('midi/catalog.json?v='+Date.now(),{cache:'no-cache'});
-    if(!r.ok)return;
+    if(!r.ok)return 0;
     const data=await r.json();
     if(data&&data.updated_at)catalogVer=String(data.updated_at);
     const items=Array.isArray(data)?data:(data&&Array.isArray(data.items)?data.items:[]);
@@ -925,7 +1020,15 @@ async function loadCatalog(){
       LESSONS.splice(insertAt<0?LESSONS.length:insertAt,0,...added);
       renderLessons();
     }
-  }catch(err){}
+    if(restoreLast){
+      const lastId=store.get('accord.last',null);
+      if(lastId&&lastId!==S.lesson?.id){
+        const saved=LESSONS.find(x=>x.id===lastId);
+        if(saved)selectLesson(saved,false);
+      }
+    }
+    return added.length;
+  }catch(err){return 0}
 }
 
 /* ---------- contrôles ---------- */
@@ -937,25 +1040,48 @@ function cleanTitle(t){
   return x.replace(/\s*[-|]\s*$/,'')||t;
 }
 const fmtDur=s=>s?`${Math.floor(s/60)} min ${String(Math.round(s%60)).padStart(2,'0')}`:'';
-function lessonCard(l){const b=best[l.id];
-  const meta=[l.dur?fmtDur(l.dur):l.lv,l.hasL?'2 mains':'main droite'].join(' · ');
-  return `<button data-id="${esc(l.id)}" class="${l.imported?'mine':''}" aria-pressed="${l===S.lesson}" title="${esc(l.full||l.t)}">${l.imported?`<i class="del" data-del="${esc(l.id)}" role="button" aria-label="Supprimer ${esc(l.t)}">×</i>`:''}<b>${esc(l.t)}</b><span>${esc(meta)}${b?` · <span class="stars">${'★'.repeat(b.stars)}${'☆'.repeat(3-b.stars)}</span>`:''}</span></button>`}
+function lessonCard(l){const b=best[l.id],onPrv=previewId===l.id,isLast=recent[0]===l.id;
+  const meta=[isLast?'Dernier joué':null,l.dur?fmtDur(l.dur):l.lv,l.hasL?'2 mains':'main droite'].filter(Boolean).join(' · ');
+  return `<button data-id="${esc(l.id)}" class="${l.imported?'mine':''}" aria-pressed="${l===S.lesson}" title="${esc(l.full||l.t)}">${l.imported?`<i class="del" data-del="${esc(l.id)}" role="button" aria-label="Supprimer ${esc(l.t)}">×</i>`:''}<i class="prv${onPrv?' on':''}" data-prv="${esc(l.id)}" role="button" title="${onPrv?'Arrêter l\'aperçu':'Écouter un extrait (7 s)'}" aria-label="${onPrv?'Arrêter':'Aperçu'} ${esc(l.t)}">${onPrv?'■':'▶'}</i><b>${esc(l.t)}</b><span>${esc(meta)}${b?` · <span class="stars">${'★'.repeat(b.stars)}${'☆'.repeat(3-b.stars)}</span>`:''}</span></button>`}
 function renderLessons(){
-  const groups=[['Mes morceaux',l=>l.imported],['Ma playlist',l=>!l.imported&&l.midiUrl],['Cours',l=>!l.imported&&!l.midiUrl]];
-  $('#lessons').innerHTML=groups.map(([g,f])=>{const ls=LESSONS.filter(f);return ls.length?`<h3 class="grp">${g}</h3>`+ls.map(lessonCard).join(''):''}).join('');
+  const q=normTxt(libQuery.trim());
+  const match=l=>!q||normTxt((l.t||'')+' '+(l.full||'')+' '+(l.lv||'')).includes(q);
+  if(libFilter==='recent'){
+    const map=new Map(LESSONS.map(l=>[l.id,l]));
+    const ls=recent.map(id=>map.get(id)).filter(l=>l&&match(l));
+    $('#lessons').innerHTML=ls.length?`<h3 class="grp">Récents</h3>`+ls.map(lessonCard).join(''):`<div class="empty">${q?'Aucun morceau récent ne correspond.':'Vos derniers morceaux joués apparaîtront ici.'}</div>`;
+    return;
+  }
+  const groups=[['Mes morceaux',l=>l.imported&&match(l)],['Ma playlist',l=>!l.imported&&l.midiUrl&&match(l)],['Cours',l=>!l.imported&&!l.midiUrl&&match(l)]];
+  const html=groups.map(([g,f])=>{const ls=LESSONS.filter(f);return ls.length?`<h3 class="grp">${g}</h3>`+ls.map(lessonCard).join(''):''}).join('');
+  $('#lessons').innerHTML=html||'<div class="empty">Aucun morceau ne correspond à votre recherche.</div>';
 }
-function pick(l){
+function pick(l,remember=true){
+  stopPreview();
   setPlaying(false);P.demo=false;$('#listen').setAttribute('aria-pressed','false');
   S.lesson=l;S.A=S.B=null;S.loop=false;$('#loop').setAttribute('aria-pressed','false');
+  if(remember)rememberLesson(l);
   P.res=l.notes.map(fresh);seek(0,true);
   if(!l.hasL&&S.hands==='L')setHands('B');
   renderLessons();renderTicks();layout();hideOv();setStatus(lessonInfo());
 }
 function setHands(h){S.hands=h;['L','B','R'].forEach(k=>$('#h'+k).setAttribute('aria-pressed',String(k===h)));seek(P.pos,true)}
 function setTempo(v){S.pct=Math.max(30,Math.min(150,v));$('#tVal').textContent=S.pct+'%'}
-$('#lessons').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){e.stopPropagation();mineDelete(d.dataset.del);return}const b=e.target.closest('button');if(b){$('#sheet').hidden=true;selectLesson(LESSONS.find(l=>l.id===b.dataset.id))}});
+$('#fAll').onclick=()=>{libFilter='all';$('#fAll').setAttribute('aria-pressed','true');$('#fRec').setAttribute('aria-pressed','false');renderLessons()};
+$('#fRec').onclick=()=>{libFilter='recent';$('#fAll').setAttribute('aria-pressed','false');$('#fRec').setAttribute('aria-pressed','true');renderLessons()};
+$('#lessonSearch').addEventListener('input',e=>{libQuery=e.target.value;renderLessons()});
+$('#refreshCat').onclick=async()=>{
+  setStatus('Vérification des nouveaux morceaux…');
+  const n=await loadCatalog(false);
+  setStatus(n>0?`${n} nouveau${n>1?'x':''} morceau${n>1?'x':''} ajouté${n>1?'s':''} !`:'Catalogue déjà à jour.');
+};
+$('#lessons').addEventListener('click',e=>{
+  const p=e.target.closest('[data-prv]');if(p){e.stopPropagation();previewLesson(LESSONS.find(l=>l.id===p.dataset.prv));return}
+  const d=e.target.closest('[data-del]');if(d){e.stopPropagation();mineDelete(d.dataset.del);return}
+  const b=e.target.closest('button');if(b){$('#sheet').hidden=true;selectLesson(LESSONS.find(l=>l.id===b.dataset.id))}
+});
 /* ---------- mode téléphone : le piano occupe l'écran, le reste passe dans le menu ---------- */
-const movable=['.top','#lessons','#metro','#loopSeg','#accomp','#loose','.note'].map(sel=>{const el=document.querySelector(sel),ph=document.createComment(sel);el.before(ph);return {el,ph}});
+const movable=['.top','#libBar','#lessons','#metro','#loopSeg','#accomp','#loose','.note'].map(sel=>{const el=document.querySelector(sel),ph=document.createComment(sel);el.before(ph);return {el,ph}});
 let phone=null;
 function applyMode(){
   const on=Math.min(innerWidth,innerHeight)<540;
@@ -965,15 +1091,15 @@ function applyMode(){
     const sub=document.createElement('p');sub.className='sheetSub';sub.textContent='Réglages';
     const get=sel=>movable.find(m=>m.el.matches(sel)).el;
     ['#metro','#loopSeg','#accomp','#loose'].forEach(x=>secs.append(get(x)));
-    body.append(get('#lessons'),sub,get('.top'),secs);}
+    body.append(get('#libBar'),get('#lessons'),sub,get('.top'),secs);}
   else{movable.forEach(({el,ph})=>ph.after(el));$('#sheetBody').innerHTML='';$('#sheet').hidden=true}
   setPlaying(P.playing);layout();
 }
 addEventListener('resize',()=>{clearTimeout(applyMode.t);applyMode.t=setTimeout(applyMode,150)});
 $('#menuBtn').onclick=()=>{if(P.playing)setPlaying(false);$('#sheet').hidden=false;const c=$('#lessons [aria-pressed=true]');if(c)c.scrollIntoView({block:'center'})};
-$('#sheetX').onclick=()=>{$('#sheet').hidden=true};
-$('#play').onclick=()=>{if(P.demo)stopDemo();else setPlaying(!P.playing)};
-$('#listen').onclick=()=>{if(P.demo)stopDemo();else{setPlaying(false);startDemo()}};
+$('#sheetX').onclick=()=>{stopPreview();$('#sheet').hidden=true};
+$('#play').onclick=()=>{stopPreview();if(P.demo)stopDemo();else setPlaying(!P.playing)};
+$('#listen').onclick=()=>{stopPreview();if(P.demo)stopDemo();else{setPlaying(false);startDemo()}};
 $('#hL').onclick=()=>setHands('L');$('#hB').onclick=()=>setHands('B');$('#hR').onclick=()=>setHands('R');
 $('#tMinus').onclick=()=>setTempo(S.pct-10);$('#tPlus').onclick=()=>setTempo(S.pct+10);
 $('#metro').onclick=()=>{S.metro=!S.metro;$('#metro').setAttribute('aria-pressed',String(S.metro))};
@@ -1027,7 +1153,7 @@ function loop(){
   try{if(S.src==='mic')listenFrame();update();draw();tlFrame()}catch(err){console.error(err)}
   requestAnimationFrame(loop);
 }
-renderLessons();pick(S.lesson);applyMode();loop();loadCatalog();
+renderLessons();pick(S.lesson,false);applyMode();loop();loadCatalog(true);
 /* ---------- mise à jour automatique ----------
    Le déploiement remplace __BUILD__ par l'identifiant du commit. L'appli compare le sien à celui en ligne :
    au lancement et au retour dans l'appli, elle se recharge seule si rien ne joue ; sinon un bouton apparaît.
