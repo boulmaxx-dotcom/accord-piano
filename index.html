@@ -720,11 +720,114 @@ function parseMidi(ab){
   if(!tracks.length)throw new Error('Aucune note trouvée dans ce fichier.');
   return {tracks,bpm:Math.round(60e6/tempo),ts};
 }
+/* Séparation réaliste main gauche / main droite (DP + contraintes physiques : ≤ 5 doigts, empan ≤ 14 demi-tons) */
+function splitHandsDP(items){
+  if(!items.length)return;
+  items.sort((a,b)=>a.b-b.b||a.m-b.m);
+  const clusters=[];
+  let cur=[items[0]];
+  for(let i=1;i<items.length;i++){
+    if(items[i].b-cur[0].b<=.08)cur.push(items[i]);
+    else{cur.sort((a,b)=>a.m-b.m);clusters.push(cur);cur=[items[i]]}
+  }
+  cur.sort((a,b)=>a.m-b.m);clusters.push(cur);
+
+  const BEAM=12;
+  let states=[{cost:0,cL:48,cR:67,lastTL:-99,lastTR:-99,prev:null,s:0}];
+  for(let ci=0;ci<clusters.length;ci++){
+    const cl=clusters[ci],t=cl[0].b,k=cl.length,ps=cl.map(n=>n.m);
+    const next=[];
+    for(let si=0;si<states.length;si++){
+      const st=states[si];
+      const dtL=st.lastTL>-50?Math.max(.05,t-st.lastTL):4;
+      const dtR=st.lastTR>-50?Math.max(.05,t-st.lastTR):4;
+      const wL=1.6/(.35+Math.min(dtL,3)),wR=1.6/(.35+Math.min(dtR,3));
+      for(let s=0;s<=k;s++){
+        const nL=s,nR=k-s;
+        let sc=0;
+        if(nL>5)sc+=20000*(nL-5);
+        if(nR>5)sc+=20000*(nR-5);
+        let ncL=st.cL,ncR=st.cR,ntL=st.lastTL,ntR=st.lastTR;
+        if(nL>0){
+          const loL=ps[0],hiL=ps[nL-1],spL=hiL-loL,midL=(loL+hiL)*.5;
+          if(spL>12)sc+=40*(spL-12)*(spL-12);
+          if(spL>14)sc+=5000*(spL-14);
+          if(spL>9)sc+=2*(spL-9);
+          sc+=Math.abs(midL-st.cL)*wL;
+          if(hiL>60)sc+=1.4*Math.pow(hiL-60,1.3);
+          if(loL>64)sc+=4*(loL-64);
+          if(hiL>st.cR&&dtR<1)sc+=12*(hiL-st.cR);
+          ncL=dtL<1.5?(.65*midL+.35*st.cL):midL;ntL=t;
+        }
+        if(nR>0){
+          const loR=ps[nL],hiR=ps[k-1],spR=hiR-loR,midR=(loR+hiR)*.5;
+          if(spR>12)sc+=40*(spR-12)*(spR-12);
+          if(spR>14)sc+=5000*(spR-14);
+          if(spR>9)sc+=2*(spR-9);
+          sc+=Math.abs(midR-st.cR)*wR;
+          if(loR<58)sc+=1.4*Math.pow(58-loR,1.3);
+          if(hiR<54)sc+=4*(54-hiR);
+          if(loR<st.cL&&dtL<1)sc+=12*(st.cL-loR);
+          ncR=dtR<1.5?(.65*midR+.35*st.cR):midR;ntR=t;
+        }
+        if(nL>0&&nR>0&&ps[nL]===ps[nL-1])sc+=80;
+        if(ncL>ncR)sc+=25*(ncL-ncR);
+        next.push({cost:st.cost+sc,cL:ncL,cR:ncR,lastTL:ntL,lastTR:ntR,prev:st,s});
+      }
+    }
+    next.sort((a,b)=>a.cost-b.cost);
+    const pruned=[],seen=new Set();
+    for(let i=0;i<next.length&&pruned.length<BEAM;i++){
+      const st=next[i],key=Math.round(st.cL/3)+','+Math.round(st.cR/3);
+      if(!seen.has(key)){seen.add(key);pruned.push(st)}
+    }
+    states=pruned;
+  }
+  const splits=new Array(clusters.length);
+  let curSt=states[0];
+  for(let ci=clusters.length-1;ci>=0;ci--){splits[ci]=curSt.s;curSt=curSt.prev}
+  for(let ci=0;ci<clusters.length;ci++){
+    const cl=clusters[ci],s=splits[ci];
+    for(let j=0;j<cl.length;j++)cl[j].h=j<s?'L':'R';
+  }
+}
+function enforcePhysicalHands(items){
+  items.sort((a,b)=>a.b-b.b||a.m-b.m);
+  for(const hand of ['L','R']){
+    let act=[];
+    for(const n of items){
+      if(n.h!==hand)continue;
+      const t=n.b;
+      act=act.filter(a=>a.b+a.d>t+1e-4);
+      // Même touche rejouée : relâche la précédente proprement
+      for(const a of act){if(a.m===n.m)a.d=Math.max(.02,Math.min(a.d,t-a.b-.005))}
+      act=act.filter(a=>a.b+a.d>t+1e-4);
+      // Note tenue plus ancienne impossible à garder en même temps (écart > 14 demi-tons)
+      for(const a of act){if(t-a.b>.08&&Math.abs(n.m-a.m)>14)a.d=Math.max(.05,Math.min(a.d,t-a.b-.01))}
+      act=act.filter(a=>a.b+a.d>t+1e-4);
+      // Jamais plus de 5 touches simultanées par main : relâche la plus ancienne
+      act.sort((a,b)=>a.b-b.b||(a.b+a.d)-(b.b+b.d));
+      while(act.length>=5){
+        const old=act.shift();
+        const avail=t-old.b-.005;
+        old.d=avail>=.02?Math.min(old.d,avail):Math.min(old.d,.015);
+      }
+      act.push(n);
+    }
+  }
+}
 /* Bibliothèque « Mes morceaux » : les MIDI importés restent dans le navigateur du téléphone */
 function midiSpec(mid,fname){
-  const abs=[];
-  mid.tracks.forEach((tr,k)=>tr.forEach(n=>{if(n.m<21||n.m>108)return;const h=mid.tracks.length>=2?(k===0?'R':k===1?'L':(n.m>=60?'R':'L')):(n.m>=60?'R':'L');abs.push([n.m,+n.b.toFixed(3),+n.d.toFixed(3),h,n.v||80])}));
-  if(!abs.length)throw new Error('aucune note jouable au piano.');
+  const items=[];
+  mid.tracks.forEach((tr,k)=>tr.forEach(n=>{
+    if(n.m<21||n.m>108)return;
+    const h=mid.tracks.length>=2?(k===0?'R':k===1?'L':(n.m>=60?'R':'L')):null;
+    items.push({m:n.m,b:n.b,d:n.d,h,v:n.v||80});
+  }));
+  if(!items.length)throw new Error('aucune note jouable au piano.');
+  if(mid.tracks.length===1)splitHandsDP(items);
+  enforcePhysicalHands(items);
+  const abs=items.map(n=>[n.m,+n.b.toFixed(3),+Math.max(.02,n.d).toFixed(3),n.h,n.v]);
   const meas=mid.ts?mid.ts[0]*4/mid.ts[1]:4,first=Math.min(...abs.map(a=>a[1])),shift=Math.floor(first/meas)*meas;
   abs.forEach(a=>a[1]=+(a[1]-shift).toFixed(3));
   const name=fname.replace(/\.(mid|midi)$/i,'').replace(/[_-]+/g,' ').trim().slice(0,40);
