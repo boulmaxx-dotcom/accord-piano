@@ -345,8 +345,13 @@ function initPianoBus(c){
   pianoBus=input;
   return pianoBus;
 }
+/* iPhone : le son Web Audio suit le bouton silencieux ; sur macOS on ne touche pas à audioSession */
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function setAudioSession(t){if(!isIOS)return;try{if(navigator.audioSession&&navigator.audioSession.type!==t)navigator.audioSession.type=t}catch(e){}}
 const actx=()=>{
+  if(ac&&ac.state==='closed'){ac=null;pianoBus=null;decodedSamples.clear();decodingSamples.clear()}
   if(!ac){
+    setAudioSession('playback');
     ac=new (window.AudioContext||window.webkitAudioContext)();
     initPianoBus(ac);
     prefetchPianoSamples();
@@ -355,20 +360,17 @@ const actx=()=>{
   if(ac.state!=='running')ac.resume().catch(()=>{});
   return ac;
 };
-/* iPhone / Mac : déverrouille et relance Web Audio dès le premier geste utilisateur et au retour sur l'onglet */
-function setAudioSession(t){try{if(navigator.audioSession&&navigator.audioSession.type!==t)navigator.audioSession.type=t}catch(e){}}
-setAudioSession('playback');
 const wakeAudio=()=>{
   try{
     const c=actx();
     if(c.state!=='running'){
       c.resume().catch(()=>{});
-      const b=c.createBuffer(1,1,22050),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(0);
+      const b=c.createBuffer(1,1,c.sampleRate||44100),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(0);
     }
   }catch(e){}
 };
-['pointerdown','touchend','keydown','click'].forEach(ev=>addEventListener(ev,wakeAudio,{capture:true,passive:true}));
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wakeAudio()});
+['mousedown','click','touchend','keydown'].forEach(ev=>addEventListener(ev,wakeAudio,{capture:true}));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ac)wakeAudio()});
 function stopAllTones(){
   if(!ac)return;
   const t=ac.currentTime;
