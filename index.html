@@ -166,7 +166,7 @@ const $=s=>document.querySelector(s);
 const NM=['Do','Do♯','Ré','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si'];
 const nm=m=>NM[((m%12)+12)%12], nmo=m=>nm(m)+(Math.floor(m/12)-1);
 const WHITE=[0,2,4,5,7,9,11],isW=m=>WHITE.includes(((m%12)+12)%12);
-const HC={L:'#3d7bff',R:'#ff8a2a'},HN={L:'main gauche',R:'main droite'};
+const HC={L:'#3d7bff',R:'#ff8a2a'},KC={L:'#1f5fff',R:'#ff6400'},HN={L:'main gauche',R:'main droite'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now=()=>performance.now()/1000;
 
@@ -341,7 +341,8 @@ const actx=()=>{
    à chaque toucher et à chaque retour dans l'appli. */
 function setAudioSession(t){try{if(navigator.audioSession&&navigator.audioSession.type!==t)navigator.audioSession.type=t}catch(e){}}
 setAudioSession('playback');
-const wakeAudio=()=>{if(ac&&ac.state!=='running')ac.resume().catch(()=>{})};
+const wakeAudio=()=>{if(!ac||ac.state==='running')return;ac.resume().catch(()=>{});
+  try{const b=ac.createBuffer(1,1,22050),s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(0)}catch(e){}};
 ['pointerdown','touchend','keydown'].forEach(ev=>addEventListener(ev,wakeAudio,{capture:true,passive:true}));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wakeAudio()});
 function stopAllTones(){
@@ -632,18 +633,19 @@ function draw(){
   const exp={};if(g0!==null&&g0-pos<.05)L.notes.forEach((n,i)=>{if(active(n)&&!P.res[i].ok&&Math.abs(n.b-g0)<1e-6)exp[n.m]=n.h});
   // touches tenues : une note qui a atteint le clavier allume sa touche pendant toute sa durée écrite
   const lit={};
+  const minB=.2*bpmE()/60; // une note très courte reste allumée au moins 0,2 s pour qu'on la voie
   if(P.playing||P.demo)L.notes.forEach((n,i)=>{
-    if(n.b>pos+1e-6||pos>=n.b+n.d-1e-6)return;
+    if(n.b>pos+1e-6||pos>=n.b+Math.max(n.d,minB)-1e-6)return;
     const r=P.res[i]||fresh();
-    if(P.demo||r.auto||r.ok)lit[n.m]={c:HC[n.h],a:1};
-    else if(active(n)&&S.mode==='tempo'&&!r.miss&&!lit[n.m])lit[n.m]={c:HC[n.h],a:.3};
+    if(P.demo||r.auto||r.ok)lit[n.m]={c:KC[n.h],a:1};
+    else if(active(n)&&S.mode==='tempo'&&!r.miss&&!lit[n.m])lit[n.m]={c:KC[n.h],a:.45};
   });
   dbg.lit=lit;
   const fl=m=>{const f=flash[m];if(!f)return null;const a=1-(t-f.t)/.35;return a>0?{c:f.c,a}:null};
   const key=(m,white)=>{const g=geo.k[m],h=white?geo.kbH-2:geo.bh;
     cx.fillStyle=white?'#f7f5ef':'#1b1b1b';rr(g.x+(white?1:0),kbY,white?g.w-2:g.w,h,[0,0,5,5]);cx.fill();
-    if(exp[m]){cx.globalAlpha=.5;cx.fillStyle=HC[exp[m]];cx.fill();cx.globalAlpha=1}
-    if(lit[m]){cx.globalAlpha=lit[m].a*(white?.8:1);cx.fillStyle=lit[m].c;cx.fill();cx.globalAlpha=1}
+    if(exp[m]){cx.globalAlpha=.6;cx.fillStyle=KC[exp[m]];cx.fill();cx.globalAlpha=1}
+    if(lit[m]){cx.globalAlpha=lit[m].a;cx.fillStyle=lit[m].c;cx.fill();cx.globalAlpha=1}
     const f=fl(m);if(f){cx.globalAlpha=f.a*.85;cx.fillStyle=f.c;cx.fill();cx.globalAlpha=1}
     if(!white){cx.fillStyle='#3a3a3a';cx.fillRect(g.x+2,kbY+h-7,g.w-4,3)}
     else if(g.w>11&&(((m%12)+12)%12===0||g.w>26)){cx.fillStyle=m%12===0?'#141414':'#8a877f';cx.font=`${m%12===0?600:400} ${Math.max(9,Math.min(12,g.w*.4))}px Inter,sans-serif`;cx.textAlign='center';cx.textBaseline='bottom';cx.fillText(m%12===0&&g.w>18?nmo(m):nm(m).slice(0,g.w<14?1:3),g.x+g.w/2,H-6)}
