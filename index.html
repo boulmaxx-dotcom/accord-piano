@@ -332,10 +332,10 @@ function initPianoBus(c){
   if(pianoBus)return pianoBus;
   const input=c.createGain();
   const comp=c.createDynamicsCompressor();
-  comp.threshold.value=-14;comp.knee.value=18;comp.ratio.value=4;comp.attack.value=.003;comp.release.value=.18;
-  const dry=c.createGain();dry.gain.value=.92;
-  const wet=c.createGain();wet.gain.value=.16;
-  const master=c.createGain();master.gain.value=.95;
+  comp.threshold.value=-10;comp.knee.value=14;comp.ratio.value=6;comp.attack.value=.002;comp.release.value=.15;
+  const dry=c.createGain();dry.gain.value=1.0;
+  const wet=c.createGain();wet.gain.value=.18;
+  const master=c.createGain();master.gain.value=2.4;
   input.connect(dry).connect(comp);
   try{
     const conv=c.createConvolver();conv.buffer=makeRoomIR(c);
@@ -355,14 +355,19 @@ const actx=()=>{
   if(ac.state!=='running')ac.resume().catch(()=>{});
   return ac;
 };
-/* iPhone : le son Web Audio suit le bouton silencieux et peut rester « interrompu » après un passage en arrière-plan,
-   surtout dans l'appli posée sur l'écran d'accueil. On demande une session « lecture » (iOS 17+) et on relance le son
-   à chaque toucher et à chaque retour dans l'appli. */
+/* iPhone / Mac : déverrouille et relance Web Audio dès le premier geste utilisateur et au retour sur l'onglet */
 function setAudioSession(t){try{if(navigator.audioSession&&navigator.audioSession.type!==t)navigator.audioSession.type=t}catch(e){}}
 setAudioSession('playback');
-const wakeAudio=()=>{if(!ac||ac.state==='running')return;ac.resume().catch(()=>{});
-  try{const b=ac.createBuffer(1,1,22050),s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(0)}catch(e){}};
-['pointerdown','touchend','keydown'].forEach(ev=>addEventListener(ev,wakeAudio,{capture:true,passive:true}));
+const wakeAudio=()=>{
+  try{
+    const c=actx();
+    if(c.state!=='running'){
+      c.resume().catch(()=>{});
+      const b=c.createBuffer(1,1,22050),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(0);
+    }
+  }catch(e){}
+};
+['pointerdown','touchend','keydown','click'].forEach(ev=>addEventListener(ev,wakeAudio,{capture:true,passive:true}));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wakeAudio()});
 function stopAllTones(){
   if(!ac)return;
@@ -377,53 +382,60 @@ function stopAllTones(){
   });
   activeVoices.clear();
 }
-function tone(m,when=0,dur=1,vol=.65,vel=85){
+function _playToneNow(c,m,when,dur,vol,vel){
+  const t=c.currentTime+Math.max(0,when)+.004,bus=initPianoBus(c);
+  const [baseM,name]=nearestSample(m);
+  const buf=decodedSamples.get(name);
+  const vNorm=Math.max(.3,Math.min(1.3,(vel||85)/85));
+  const gainLvl=Math.min(1.4,vol*vNorm);
+  const hold=Math.max(.14,Math.min(6,dur));
+  const release=m<48?.55:m<72?.42:.30;
+  if(buf){
+    const src=c.createBufferSource();
+    src.buffer=buf;
+    src.playbackRate.value=2**((m-baseM)/12);
+    const filt=c.createBiquadFilter();
+    filt.type='lowpass';
+    filt.frequency.value=Math.min(18000,3200+vNorm*12000+(m-21)*45);
+    const g=c.createGain();
+    g.gain.setValueAtTime(.0001,t);
+    g.gain.linearRampToValueAtTime(gainLvl,t+.003);
+    g.gain.setValueAtTime(gainLvl,t+hold);
+    g.gain.exponentialRampToValueAtTime(.0008,t+hold+release);
+    let tail=g;
+    if(c.createStereoPanner){
+      const pan=c.createStereoPanner();
+      pan.pan.value=Math.max(-.28,Math.min(.28,((m-60)/44)*.28));
+      g.connect(pan).connect(bus);
+      tail=pan;
+    }else g.connect(bus);
+    src.connect(filt).connect(g);
+    const voice={src,g};
+    activeVoices.add(voice);
+    src.onended=()=>{activeVoices.delete(voice);try{src.disconnect();filt.disconnect();g.disconnect();if(tail!==g)tail.disconnect()}catch(e){}};
+    src.start(t);
+    src.stop(t+Math.min(buf.duration/src.playbackRate.value,hold+release+.05));
+    return;
+  }
+  decodeSample(name);
+  /* Repli doux pendant les toutes premières millisecondes avant décodage des samples */
+  const f=440*2**((m-69)/12),len=Math.max(.35,Math.min(2.5,hold+release));
+  const filt=c.createBiquadFilter();filt.type='lowpass';filt.frequency.setValueAtTime(Math.min(6000,f*5),t);filt.frequency.exponentialRampToValueAtTime(Math.max(400,f*1.4),t+len);
+  const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(gainLvl*.32,t+.004);g.gain.exponentialRampToValueAtTime(.0008,t+len);
+  filt.connect(g).connect(bus);
+  [[1,'triangle',.8],[2,'sine',.25]].forEach(([h,ty,a])=>{const o=c.createOscillator(),og=c.createGain();o.type=ty;o.frequency.value=f*h;og.gain.value=a;o.connect(og).connect(filt);o.start(t);o.stop(t+len+.04)});
+}
+function tone(m,when=0,dur=1,vol=.75,vel=85){
   try{
-    const c=actx(),t=c.currentTime+when,bus=initPianoBus(c);
-    const [baseM,name]=nearestSample(m);
-    const buf=decodedSamples.get(name);
-    const vNorm=Math.max(.2,Math.min(1.25,(vel||85)/95));
-    const gainLvl=Math.min(1.15,vol*vNorm);
-    const hold=Math.max(.14,Math.min(6,dur));
-    const release=m<48?.55:m<72?.42:.30;
-    if(buf){
-      const src=c.createBufferSource();
-      src.buffer=buf;
-      src.playbackRate.value=2**((m-baseM)/12);
-      const filt=c.createBiquadFilter();
-      filt.type='lowpass';
-      filt.frequency.value=Math.min(18000,2600+vNorm*11000+(m-21)*45);
-      const g=c.createGain();
-      g.gain.setValueAtTime(.0001,t);
-      g.gain.linearRampToValueAtTime(gainLvl,t+.003);
-      g.gain.setValueAtTime(gainLvl,t+hold);
-      g.gain.exponentialRampToValueAtTime(.0008,t+hold+release);
-      let tail=g;
-      if(c.createStereoPanner){
-        const pan=c.createStereoPanner();
-        pan.pan.value=Math.max(-.28,Math.min(.28,((m-60)/44)*.28));
-        g.connect(pan).connect(bus);
-        tail=pan;
-      }else g.connect(bus);
-      src.connect(filt).connect(g);
-      const voice={src,g};
-      activeVoices.add(voice);
-      src.onended=()=>{activeVoices.delete(voice);try{src.disconnect();filt.disconnect();g.disconnect();if(tail!==g)tail.disconnect()}catch(e){}};
-      src.start(t);
-      src.stop(t+Math.min(buf.duration/src.playbackRate.value,hold+release+.05));
+    const c=actx();
+    if(c.state!=='running'){
+      c.resume().then(()=>{try{_playToneNow(c,m,when,dur,vol,vel)}catch(e){console.warn('tone:',e)}}).catch(()=>{});
       return;
     }
-    decodeSample(name);
-    /* Repli doux pendant les toutes premières millisecondes avant décodage des samples */
-    const f=440*2**((m-69)/12),len=Math.max(.35,Math.min(2.5,hold+release));
-    const filt=c.createBiquadFilter();filt.type='lowpass';filt.frequency.setValueAtTime(Math.min(6000,f*5),t);filt.frequency.exponentialRampToValueAtTime(Math.max(400,f*1.4),t+len);
-    const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(gainLvl*.45,t+.004);g.gain.exponentialRampToValueAtTime(.0008,t+len);
-    filt.connect(g).connect(bus);
-    [[1,'triangle',.8],[2,'sine',.25]].forEach(([h,ty,a])=>{const o=c.createOscillator(),og=c.createGain();o.type=ty;o.frequency.value=f*h;og.gain.value=a;o.connect(og).connect(filt);o.start(t);o.stop(t+len+.04)});
-  }catch(e){}
+    _playToneNow(c,m,when,dur,vol,vel);
+  }catch(e){console.warn('tone:',e)}
 }
 prefetchPianoSamples();
-['pointerdown','keydown'].forEach(ev=>addEventListener(ev,()=>{try{actx()}catch(e){}},{once:true,passive:true}));
 function click(acc){
   try{const c=actx(),t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.frequency.value=acc?1600:1100;
     g.gain.setValueAtTime(.22,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.06)}catch(e){}
@@ -967,7 +979,8 @@ async function previewLesson(l){
   previewId=l.id;renderLessons();
   setStatus(`Aperçu de « ${l.t} »…`);
   try{
-    actx();wakeAudio();
+    const c=actx();wakeAudio();
+    if(c.state!=='running')await c.resume().catch(()=>{});
     await ensureLoaded(l);
     if(seq!==previewSeq||previewId!==l.id)return;
     const bps=(l.bpm||120)/60,t0=l.notes.length?l.notes[0].b:0,maxSec=7.5;
@@ -1158,7 +1171,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyZ'||e.code==='KeyX'){S.oct=Math.max(-3,Math.min(2,S.oct+(e.code==='KeyZ'?-1:1)));$('#octLbl').textContent=nmo(60+12*S.oct);return}
   const k=KEYMAP[e.code];if(k!==undefined){e.preventDefault();noteOn(60+12*S.oct+k,now(),'kbd')}
 });
-dbg.noteOn=noteOn;dbg.seek=seek;dbg.pick=id=>selectLesson(LESSONS.find(l=>l.id===id));
+dbg.noteOn=noteOn;dbg.seek=seek;dbg.pick=id=>selectLesson(LESSONS.find(l=>l.id===id));dbg.audio=()=>({state:ac?.state||'none',raw:rawSamples.size,decoded:decodedSamples.size,voices:activeVoices.size});
 
 function loop(){
   try{if(S.src==='mic')listenFrame();update();draw();tlFrame()}catch(err){console.error(err)}
@@ -1176,7 +1189,7 @@ function applyUpdate(){
   location.replace(location.pathname+'?v='+newBuild.slice(0,7));
 }
 async function checkUpdate(auto){
-  if(BUILD==='__BUILD__'||!navigator.onLine)return;
+  if(BUILD.startsWith('__')||!navigator.onLine)return;
   try{
     const r=await fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'});if(!r.ok)return;
     const m=(await r.text()).match(/<meta name="build" content="([0-9a-f]{7,40})">/);
