@@ -39,7 +39,7 @@ input[type=checkbox]{accent-color:var(--felt);width:20px;height:20px}
 .lessons{display:flex;gap:10px;overflow-x:auto;padding:4px max(4vw,16px) 16px;scroll-snap-type:x proximity}
 .lessons button{flex:none;scroll-snap-align:start;text-align:left;padding:10px 14px;min-width:170px;line-height:1.3;display:block;position:relative}
 .lessons .del{position:absolute;top:2px;right:4px;font-style:normal;font-size:18px;line-height:1;padding:4px 6px;opacity:.55;cursor:pointer}.lessons .del:hover{opacity:1}
-.lessons b{display:block;font-size:15px}
+.lessons b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
 .lessons span{font:400 13px Inter,sans-serif;color:var(--mute)}
 .lessons button[aria-pressed=true] span{color:inherit;opacity:.85}
 .stars{color:var(--felt);letter-spacing:2px}
@@ -87,7 +87,16 @@ kbd{font:600 13px Inter,sans-serif;border:1px solid var(--line);border-radius:4p
 .sheetHead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:8px}
 .sheetHead b{font:800 22px Archivo,Inter,sans-serif}
 .sheet .top{padding:0 0 12px}.sheet h1{display:none}
-.sheet .lessons{flex-wrap:wrap;overflow:visible;padding:0 0 12px}.sheet .lessons button{min-width:0;flex:1 1 150px}
+.sheet{overflow-x:hidden}
+.sheet .lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));overflow:visible;padding:0 0 12px}
+.sheet .lessons button{min-width:0;max-width:100%;overflow:hidden}
+.sheet .lessons b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere;font-size:14px}
+.sheet .lessons button>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lessons button.mine{padding-right:28px}
+.lessons .grp{display:none}
+.sheet .lessons .grp{display:block;grid-column:1/-1;margin:10px 0 0;font:700 12px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.sheet .lessons .grp:first-child{margin-top:0}
+.sheetSub{font:700 12px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:6px 0 10px}
 .secs{display:flex;flex-wrap:wrap;gap:10px;padding-bottom:12px}
 .sheet .note{padding:0}
 html.phone,html.phone body{height:100%;overflow:hidden;overscroll-behavior:none}
@@ -149,7 +158,7 @@ html.phone .fig{flex:1 1 auto;height:auto;min-height:0}html.phone .status{displa
     <p class="status" id="status">Faites glisser la barre ou les notes pour vous déplacer. Espace : lecture ou pause, flèches : mesure précédente ou suivante.</p>
   </section>
 </main>
-<div class="sheet" id="sheet" hidden role="dialog" aria-label="Morceaux et réglages"><div class="sheetHead"><b>Morceaux et réglages</b><button id="sheetX">Fermer</button></div><div id="sheetBody"></div></div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="Morceaux et réglages"><div class="sheetHead"><b>Morceaux</b><button id="sheetX">Fermer</button></div><div id="sheetBody"></div></div>
 <p class="note">Clavier d'ordinateur (AZERTY) : <kbd>Q S D F G H J K L M</kbd> pour les blanches, <kbd>Z E T Y U O P</kbd> pour les noires, <kbd>W</kbd> et <kbd>X</kbd> pour descendre ou monter d'une octave (<span id="octLbl">Do4</span>). Le micro et le piano USB demandent une page servie en https ou en localhost.</p>
 <script>
 {
@@ -897,8 +906,8 @@ async function loadCatalog(){
       if(!it||!it.file)continue;
       const id='lib:'+(it.id||it.file);
       if(LESSONS.some(x=>x.id===id))continue;
-      const title=(it.title||it.file.replace(/^.*\//,'').replace(/\.(mid|midi)$/i,'')).trim().slice(0,48);
-      added.push({id,t:title,lv:it.group||'Playlist MIDI',hasL:it.hasL!==false,midiUrl:it.file,tip:'Morceau MIDI : commencez main par main, en mode Attente, à 60 %.'});
+      const title=(it.title||it.file.replace(/^.*\//,'').replace(/\.(mid|midi)$/i,'')).trim();
+      added.push({id,t:cleanTitle(title).slice(0,60),full:title,dur:+it.duration_sec||0,lv:it.group&&!/^(piano|youtube midi)$/i.test(it.group)?it.group:'Ma playlist',hasL:it.hasL!==false,midiUrl:it.file,tip:'Morceau MIDI : commencez main par main, en mode Attente, à 60 %.'});
     }
     if(added.length){
       const insertAt=LESSONS.findIndex(x=>!x.imported);
@@ -909,9 +918,20 @@ async function loadCatalog(){
 }
 
 /* ---------- contrôles ---------- */
+function cleanTitle(t){
+  let x=t.replace(/#\S+/g,'').replace(/\s*[\(\[][^\)\]]*\b(piano|tuto|tutorial|cover|version)\b[^\)\]]*[\)\]]/gi,'')
+    .replace(/\s*[-|–]\s*(medium\s+|easy\s+)?piano\s*(tutorial|tuto|solo|cover|version)\b.*$/i,'')
+    .replace(/\s*\+\s*sheets?\b.*$/i,'').replace(/\s+but on piano$/i,'').replace(/\s+/g,' ').trim();
+  const bar=x.split(/\s*\|\s*/);if(bar.length===2&&bar[0].toLowerCase().includes(bar[1].toLowerCase()))x=bar[0];
+  return x.replace(/\s*[-|]\s*$/,'')||t;
+}
+const fmtDur=s=>s?`${Math.floor(s/60)} min ${String(Math.round(s%60)).padStart(2,'0')}`:'';
+function lessonCard(l){const b=best[l.id];
+  const meta=[l.dur?fmtDur(l.dur):l.lv,l.hasL?'2 mains':'main droite'].join(' · ');
+  return `<button data-id="${esc(l.id)}" class="${l.imported?'mine':''}" aria-pressed="${l===S.lesson}" title="${esc(l.full||l.t)}">${l.imported?`<i class="del" data-del="${esc(l.id)}" role="button" aria-label="Supprimer ${esc(l.t)}">×</i>`:''}<b>${esc(l.t)}</b><span>${esc(meta)}${b?` · <span class="stars">${'★'.repeat(b.stars)}${'☆'.repeat(3-b.stars)}</span>`:''}</span></button>`}
 function renderLessons(){
-  $('#lessons').innerHTML=LESSONS.map(l=>{const b=best[l.id];
-    return `<button data-id="${esc(l.id)}" aria-pressed="${l===S.lesson}">${l.imported?`<i class="del" data-del="${esc(l.id)}" role="button" aria-label="Supprimer ${esc(l.t)}">×</i>`:''}<b>${esc(l.t)}</b><span>${esc(l.lv)} · ${l.hasL?'2 mains':'main droite'}${b?` · <span class="stars">${'★'.repeat(b.stars)}${'☆'.repeat(3-b.stars)}</span>`:''}</span></button>`}).join('');
+  const groups=[['Mes morceaux',l=>l.imported],['Ma playlist',l=>!l.imported&&l.midiUrl],['Cours',l=>!l.imported&&!l.midiUrl]];
+  $('#lessons').innerHTML=groups.map(([g,f])=>{const ls=LESSONS.filter(f);return ls.length?`<h3 class="grp">${g}</h3>`+ls.map(lessonCard).join(''):''}).join('');
 }
 function pick(l){
   setPlaying(false);P.demo=false;$('#listen').setAttribute('aria-pressed','false');
@@ -931,13 +951,15 @@ function applyMode(){
   if(on===phone)return;phone=on;
   document.documentElement.classList.toggle('phone',on);
   if(on){const body=$('#sheetBody'),secs=document.createElement('div');secs.className='secs';
-    movable.forEach(({el})=>{if(['#metro','#loopSeg','#accomp','#loose'].some(x=>el.matches(x)))secs.append(el);else if(el.matches('.note')){body.append(secs,el)}else body.append(el)});
-    if(!secs.parentNode)body.append(secs);}
+    const sub=document.createElement('p');sub.className='sheetSub';sub.textContent='Réglages';
+    const get=sel=>movable.find(m=>m.el.matches(sel)).el;
+    ['#metro','#loopSeg','#accomp','#loose'].forEach(x=>secs.append(get(x)));
+    body.append(get('#lessons'),sub,get('.top'),secs);}
   else{movable.forEach(({el,ph})=>ph.after(el));$('#sheetBody').innerHTML='';$('#sheet').hidden=true}
   setPlaying(P.playing);layout();
 }
 addEventListener('resize',()=>{clearTimeout(applyMode.t);applyMode.t=setTimeout(applyMode,150)});
-$('#menuBtn').onclick=()=>{if(P.playing)setPlaying(false);$('#sheet').hidden=false};
+$('#menuBtn').onclick=()=>{if(P.playing)setPlaying(false);$('#sheet').hidden=false;const c=$('#lessons [aria-pressed=true]');if(c)c.scrollIntoView({block:'center'})};
 $('#sheetX').onclick=()=>{$('#sheet').hidden=true};
 $('#play').onclick=()=>{if(P.demo)stopDemo();else setPlaying(!P.playing)};
 $('#listen').onclick=()=>{if(P.demo)stopDemo();else{setPlaying(false);startDemo()}};
