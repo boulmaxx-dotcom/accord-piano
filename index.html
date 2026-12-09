@@ -36,7 +36,8 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 label.inl{display:inline-flex;gap:8px;align-items:center;font-size:15px;white-space:nowrap}
 input[type=checkbox]{accent-color:var(--felt);width:20px;height:20px}
 .lessons{display:flex;gap:10px;overflow-x:auto;padding:4px max(4vw,16px) 16px;scroll-snap-type:x proximity}
-.lessons button{flex:none;scroll-snap-align:start;text-align:left;padding:10px 14px;min-width:170px;line-height:1.3;display:block}
+.lessons button{flex:none;scroll-snap-align:start;text-align:left;padding:10px 14px;min-width:170px;line-height:1.3;display:block;position:relative}
+.lessons .del{position:absolute;top:2px;right:4px;font-style:normal;font-size:18px;line-height:1;padding:4px 6px;opacity:.55;cursor:pointer}.lessons .del:hover{opacity:1}
 .lessons b{display:block;font-size:15px}
 .lessons span{font:400 13px Inter,sans-serif;color:var(--mute)}
 .lessons button[aria-pressed=true] span{color:inherit;opacity:.85}
@@ -114,7 +115,7 @@ html.phone .fig{flex:1 1 auto;height:auto;min-height:0}html.phone .status{displa
       <button id="mWait" aria-pressed="true">Attente</button>
       <button id="mTempo" aria-pressed="false">Tempo</button>
     </div>
-    <label class="file">Importer un MIDI<input id="midiFile" type="file" accept=".mid,.midi,audio/midi"></label>
+    <label class="file">Importer un MIDI<input id="midiFile" type="file" multiple accept=".mid,.midi,audio/midi"></label>
   </div>
 </header>
 <nav class="lessons" id="lessons" aria-label="Morceaux"></nav>
@@ -424,7 +425,7 @@ function finish(){
   if(stars===3)tips.push(S.mode==='wait'?'Propre. Passez en mode Tempo pour travailler le rythme.':S.pct<100?`Très bien. Montez le tempo à ${S.pct+10} %.`:S.hands!=='B'?'Très bien. Essayez maintenant les deux mains.':'Morceau maîtrisé.');
   else if(stars<=1)tips.push(S.hands==='B'&&L.hasL?'Travaillez chaque main séparément avant de les assembler.':S.mode==='tempo'?'Repassez en mode Attente : la justesse avant la vitesse.':L.tip);
   const key=L.id,prev=best[key]||{stars:0,acc:0};
-  if(!L.imported&&(stars>prev.stars||(stars===prev.stars&&acc>prev.acc))){best[key]={stars,acc};store.set('accord.best',best);renderLessons()}
+  if((stars>prev.stars||(stars===prev.stars&&acc>prev.acc))){best[key]={stars,acc};store.set('accord.best',best);renderLessons()}
   const perHand=S.hands==='B'&&L.hasL&&L.hasR?['L','R'].map(h=>{const ii=idx.filter(i=>L.notes[i].h===h),c=ii.filter(i=>P.res[i].ok&&!P.res[i].wrong.length).length,a=ii.length?Math.round(c/ii.length*100):0;
     return `<span class="dot" style="background:${HC[h]}"></span><span class="meter"><i style="width:${a}%;background:${HC[h]}"></i></span><span>${HN[h]} ${a}%</span>`}).join(''):'';
   const timing=S.mode==='tempo'&&offs.length?`<p>Décalage moyen ${Math.round(mean)>0?'+':''}${Math.round(mean)} ms, régularité ±${Math.round(sd)} ms.</p>`:'';
@@ -589,27 +590,51 @@ function parseMidi(ab){
   if(!tracks.length)throw new Error('Aucune note trouvée dans ce fichier.');
   return {tracks,bpm:Math.round(60e6/tempo),ts};
 }
+/* Bibliothèque « Mes morceaux » : les MIDI importés restent dans le navigateur du téléphone */
+function midiSpec(mid,fname){
+  const abs=[];
+  mid.tracks.forEach((tr,k)=>tr.forEach(n=>{if(n.m<21||n.m>108)return;const h=mid.tracks.length>=2?(k===0?'R':k===1?'L':(n.m>=60?'R':'L')):(n.m>=60?'R':'L');abs.push([n.m,+n.b.toFixed(3),+n.d.toFixed(3),h])}));
+  if(!abs.length)throw new Error('aucune note jouable au piano.');
+  const meas=mid.ts?mid.ts[0]*4/mid.ts[1]:4,first=Math.min(...abs.map(a=>a[1])),shift=Math.floor(first/meas)*meas;
+  abs.forEach(a=>a[1]=+(a[1]-shift).toFixed(3));
+  const name=fname.replace(/\.(mid|midi)$/i,'').replace(/[_-]+/g,' ').trim().slice(0,40);
+  return {id:'midi:'+name,t:name,bpm:Math.max(30,Math.min(240,mid.bpm)),meas,abs};
+}
+function mineLesson(sp){return build({...sp,lv:'Mes morceaux',imported:true,tip:'Morceau importé : commencez main par main, en mode Attente, à 60 %.',abs:sp.abs.map(a=>a.slice())})}
+function mineAdd(sp){
+  const old=LESSONS.findIndex(x=>x.id===sp.id);if(old>=0)LESSONS.splice(old,1);
+  const L=mineLesson(sp);LESSONS.unshift(L);return L;
+}
+let mine=store.get('accord.mine',[]);
+function mineSave(){try{localStorage.setItem('accord.mine',JSON.stringify(mine));return true}catch(e){return false}}
+mine.slice().reverse().forEach(sp=>{try{mineAdd(sp)}catch(e){}});
 $('#midiFile').addEventListener('change',async e=>{
-  const f=e.target.files[0];if(!f)return;
-  try{
-    const mid=parseMidi(await f.arrayBuffer());const abs=[];
-    mid.tracks.forEach((tr,k)=>tr.forEach(n=>{if(n.m<21||n.m>108)return;const h=mid.tracks.length>=2?(k===0?'R':k===1?'L':(n.m>=60?'R':'L')):(n.m>=60?'R':'L');abs.push([n.m,n.b,n.d,h])}));
-    const meas=mid.ts?mid.ts[0]*4/mid.ts[1]:4,first=Math.min(...abs.map(a=>a[1])),shift=Math.floor(first/meas)*meas;
-    abs.forEach(a=>a[1]-=shift);
-    const name=f.name.replace(/\.(mid|midi)$/i,'').slice(0,40);
-    const L=build({id:'midi:'+name,t:name,lv:'Importé',bpm:Math.max(30,Math.min(240,mid.bpm)),meas,imported:true,
-      tip:'Morceau importé : commencez main par main, en mode Attente, à 60 %.',abs});
-    const old=LESSONS.findIndex(x=>x.id===L.id);if(old>=0)LESSONS.splice(old,1);LESSONS.unshift(L);
-    pick(L);S.pct=60;$('#tVal').textContent='60%';
-    setStatus(`${L.notes.length} notes importées, ${L.notes.filter(n=>n.h==='L').length} à la main gauche. Vérifiez la répartition des mains en écoutant.`);
-  }catch(err){setStatus('Import impossible : '+err.message)}
+  const files=[...e.target.files];if(!files.length)return;
+  let last=null;const errs=[];
+  for(const f of files){
+    try{const sp=midiSpec(parseMidi(await f.arrayBuffer()),f.name);
+      mine=mine.filter(x=>x.id!==sp.id);mine.unshift(sp);last=mineAdd(sp);
+    }catch(err){errs.push(f.name+' : '+err.message)}
+  }
+  const saved=mineSave();
+  if(last){pick(last);S.pct=60;$('#tVal').textContent='60%'}
+  setStatus(errs.length?'Import impossible — '+errs.join(' ; '):
+    !saved?'Importé, mais la mémoire du navigateur est pleine : ce morceau disparaîtra à la fermeture. Supprimez des morceaux importés.':
+    files.length>1?`${files.length} morceaux ajoutés à « Mes morceaux ».`:
+    `${last.notes.length} notes ajoutées à « Mes morceaux », ${last.notes.filter(n=>n.h==='L').length} à la main gauche. Écoutez pour vérifier la répartition des mains.`);
   e.target.value='';
 });
+function mineDelete(id){
+  const L=LESSONS.find(l=>l.id===id);if(!L||!confirm(`Supprimer « ${L.t} » de vos morceaux ?`))return;
+  mine=mine.filter(x=>x.id!==id);mineSave();LESSONS.splice(LESSONS.indexOf(L),1);
+  delete best[id];store.set('accord.best',best);
+  if(S.lesson===L)pick(LESSONS[0]);else renderLessons();
+}
 
 /* ---------- contrôles ---------- */
 function renderLessons(){
   $('#lessons').innerHTML=LESSONS.map(l=>{const b=best[l.id];
-    return `<button data-id="${esc(l.id)}" aria-pressed="${l===S.lesson}"><b>${esc(l.t)}</b><span>${esc(l.lv)} · ${l.hasL?'2 mains':'main droite'}${b?` · <span class="stars">${'★'.repeat(b.stars)}${'☆'.repeat(3-b.stars)}</span>`:''}</span></button>`}).join('');
+    return `<button data-id="${esc(l.id)}" aria-pressed="${l===S.lesson}">${l.imported?`<i class="del" data-del="${esc(l.id)}" role="button" aria-label="Supprimer ${esc(l.t)}">×</i>`:''}<b>${esc(l.t)}</b><span>${esc(l.lv)} · ${l.hasL?'2 mains':'main droite'}${b?` · <span class="stars">${'★'.repeat(b.stars)}${'☆'.repeat(3-b.stars)}</span>`:''}</span></button>`}).join('');
 }
 function pick(l){
   setPlaying(false);P.demo=false;$('#listen').setAttribute('aria-pressed','false');
@@ -620,7 +645,7 @@ function pick(l){
 }
 function setHands(h){S.hands=h;['L','B','R'].forEach(k=>$('#h'+k).setAttribute('aria-pressed',String(k===h)));seek(P.pos,true)}
 function setTempo(v){S.pct=Math.max(30,Math.min(150,v));$('#tVal').textContent=S.pct+'%'}
-$('#lessons').addEventListener('click',e=>{const b=e.target.closest('button');if(b){pick(LESSONS.find(l=>l.id===b.dataset.id));$('#sheet').hidden=true}});
+$('#lessons').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){e.stopPropagation();mineDelete(d.dataset.del);return}const b=e.target.closest('button');if(b){pick(LESSONS.find(l=>l.id===b.dataset.id));$('#sheet').hidden=true}});
 /* ---------- mode téléphone : le piano occupe l'écran, le reste passe dans le menu ---------- */
 const movable=['.top','#lessons','#metro','#loopSeg','#accomp','#loose','.note'].map(sel=>{const el=document.querySelector(sel),ph=document.createComment(sel);el.before(ph);return {el,ph}});
 let phone=null;
