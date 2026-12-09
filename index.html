@@ -77,15 +77,28 @@ input[type=checkbox]{accent-color:var(--felt);width:20px;height:20px}
 .ov[hidden]{display:none}
 .ov .x{position:absolute;top:6px;right:6px;width:40px;min-height:40px;justify-content:center;padding:0;border:0;background:none;color:var(--ink);font-size:22px}
 kbd{font:600 13px Inter,sans-serif;border:1px solid var(--line);border-radius:4px;padding:0 5px;background:var(--bg)}
-@media(orientation:landscape) and (max-height:520px){
-.top{padding:8px max(16px,env(safe-area-inset-left));gap:8px}h1{font-size:24px}h1 small{display:none}.ctl button,.file{min-height:36px;padding:0 10px}
-.lessons{padding:2px max(16px,env(safe-area-inset-left)) 8px}.lessons button{padding:4px 10px;min-width:140px}
-.stage{padding:0}.inst{height:100svh;display:flex;flex-direction:column;border-radius:0;padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left))}
-.tl{height:32px;flex:none}.bar{flex-wrap:nowrap;overflow-x:auto;padding:6px 0;gap:6px;flex:none}.bar>*{flex:none}.bar .grow{display:none}
-.inst button{min-height:36px;padding:0 10px}.tempo button{width:36px}.tempo b{font-size:16px;min-width:48px}
-.fig{flex:1 1 auto;height:auto;min-height:0}.status{display:none}}
 @media(max-width:600px){.top{padding-top:14px;gap:10px}h1{font-size:30px}h1 small{display:none}.lessons{padding-bottom:10px}.lessons button{min-width:150px;padding:6px 12px}.fig{height:min(440px,62svh)}.inst{padding:8px;border-radius:12px}.bar{gap:6px}.bar .grow{display:none}.ctl button,.file{min-height:40px;padding:0 11px}}
-@media(prefers-reduced-motion:reduce){}
+#menuBtn,.s{display:none}
+.sheet{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.sheet[hidden]{display:none}
+.sheetHead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:8px}
+.sheetHead b{font:800 22px Archivo,Inter,sans-serif}
+.sheet .top{padding:0 0 12px}.sheet h1{display:none}
+.sheet .lessons{flex-wrap:wrap;overflow:visible;padding:0 0 12px}.sheet .lessons button{min-width:0;flex:1 1 150px}
+.secs{display:flex;flex-wrap:wrap;gap:10px;padding-bottom:12px}
+.sheet .note{padding:0}
+html.phone,html.phone body{height:100%;overflow:hidden;overscroll-behavior:none}
+html.phone .stage{padding:0}
+html.phone .inst{position:fixed;inset:0;z-index:5;border-radius:0;display:flex;flex-direction:column;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+html.phone .tl{height:30px;flex:none}
+html.phone .bar{flex-wrap:nowrap;overflow-x:auto;padding:6px 0;gap:6px;flex:none;scrollbar-width:none}
+html.phone .bar::-webkit-scrollbar{display:none}
+html.phone .bar>*{flex:none}html.phone .bar .grow{display:none}
+html.phone .inst button{min-height:38px;padding:0 10px;font-size:14px}
+html.phone #play{min-width:44px}
+html.phone .tempo button{width:36px}html.phone .tempo b{font-size:15px;min-width:42px}
+html.phone #menuBtn{display:inline-flex}html.phone .l{display:none}html.phone .s{display:inline}
+html.phone .fig{flex:1 1 auto;height:auto;min-height:0}html.phone .status{display:none}
 </style>
 </head>
 <body>
@@ -111,16 +124,17 @@ kbd{font:600 13px Inter,sans-serif;border:1px solid var(--line);border-radius:4p
       <span class="lb" id="tlLabel">Mesure 1</span><div class="lp" id="tlLoop"></div><div id="tlTicks"></div><div class="hd" id="tlHead"></div>
     </div>
     <div class="bar">
+      <button id="menuBtn" aria-label="Morceaux et réglages">☰</button>
       <button id="play">▶ Lecture</button>
       <div class="seg" role="group" aria-label="Main travaillée">
-        <button id="hL" aria-pressed="false"><span class="dot" style="background:var(--lh)"></span>Gauche</button>
-        <button id="hB" aria-pressed="true">Deux mains</button>
-        <button id="hR" aria-pressed="false"><span class="dot" style="background:var(--rh)"></span>Droite</button>
+        <button id="hL" aria-pressed="false"><span class="dot" style="background:var(--lh)"></span><span class="l">Gauche</span><span class="s">G</span></button>
+        <button id="hB" aria-pressed="true"><span class="l">Deux mains</span><span class="s">2 mains</span></button>
+        <button id="hR" aria-pressed="false"><span class="dot" style="background:var(--rh)"></span><span class="l">Droite</span><span class="s">D</span></button>
       </div>
       <div class="tempo" aria-label="Tempo"><button id="tMinus" aria-label="Ralentir">−</button><b id="tVal">100%</b><button id="tPlus" aria-label="Accélérer">+</button></div>
       <button id="metro" aria-pressed="false">Métronome</button>
       <span class="grow"></span>
-      <div class="seg" role="group" aria-label="Boucle">
+      <div class="seg" role="group" aria-label="Boucle" id="loopSeg">
         <button id="loopA">A</button><button id="loopB">B</button><button id="loop" aria-pressed="false">Boucle ⟲</button>
       </div>
       <button id="listen" aria-pressed="false">Écouter</button>
@@ -131,6 +145,7 @@ kbd{font:600 13px Inter,sans-serif;border:1px solid var(--line);border-radius:4p
     <p class="status" id="status">Faites glisser la barre ou les notes pour vous déplacer. Espace : lecture ou pause, flèches : mesure précédente ou suivante.</p>
   </section>
 </main>
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="Morceaux et réglages"><div class="sheetHead"><b>Morceaux et réglages</b><button id="sheetX">Fermer</button></div><div id="sheetBody"></div></div>
 <p class="note">Clavier d'ordinateur (AZERTY) : <kbd>Q S D F G H J K L M</kbd> pour les blanches, <kbd>Z E T Y U O P</kbd> pour les noires, <kbd>W</kbd> et <kbd>X</kbd> pour descendre ou monter d'une octave (<span id="octLbl">Do4</span>). Le micro et le piano USB demandent une page servie en https ou en localhost.</p>
 <script>
 {
@@ -182,6 +197,7 @@ function build(l){
   l.notes=ns;l.beats=Math.max(...ns.map(n=>n.b+n.d));l.m0=l.m0||0;
   const lo=Math.min(...ns.map(n=>n.m)),hi=Math.max(...ns.map(n=>n.m));
   l.lo=21;l.hi=108; // 88 touches, La0 à Do8
+  l.zlo=Math.max(21,lo-((lo%12+12)%12));l.zhi=Math.min(108,Math.max(hi+(11-(hi%12))+1,l.zlo+24)); // zoom pour écran étroit
   const ds=ns.map(n=>n.d).sort((a,b)=>a-b);l.view=Math.max(3,Math.min(7,ds[ds.length>>1]*12));
   l.hasL=ns.some(n=>n.h==='L');l.hasR=ns.some(n=>n.h==='R');
   return l;
@@ -284,7 +300,7 @@ function seek(b,quiet){
 function boundaries(){const L=S.lesson;if(L._bs)return L._bs;const out=[0];for(let b=L.m0||L.meas;b<L.beats-1e-6;b+=L.meas)out.push(b);return L._bs=out}
 function measAt(b){const bs=boundaries();let k=0;for(let i=0;i<bs.length;i++){if(bs[i]<=b+1e-6)k=i;else break}return k}
 function setPlaying(on){
-  P.playing=on;if(on)hideOv();$('#play').textContent=on?'❚❚ Pause':'▶ Lecture';
+  P.playing=on;if(on)hideOv();$('#play').textContent=on?(phone?'❚❚':'❚❚ Pause'):(phone?'▶':'▶ Lecture');
   if(on){actx();P.last=now();
     if(P.done||P.pos>=S.lesson.beats-1e-6)seek(0,true);
     if(S.mode==='tempo'&&!P.demo){P.count={end:P.pos,beats:Math.max(2,Math.round(S.lesson.meas*2))};P.pos-=P.count.beats}
@@ -394,18 +410,20 @@ let W=0,H=0;const geo={};
 function layout(){
   const r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1,L=S.lesson;
   W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cx.setTransform(dpr,0,0,dpr,0,0);
-  const whites=[];for(let m=L.lo;m<=L.hi;m++)if(isW(m))whites.push(m);
+  geo.lo=W<560?L.zlo:L.lo;geo.hi=W<560?L.zhi:L.hi;
+  const whites=[];for(let m=geo.lo;m<=geo.hi;m++)if(isW(m))whites.push(m);
   const ww=W/whites.length,bw=ww*.62;geo.kbH=Math.min(150,Math.max(90,H*.28));geo.ww=ww;geo.bh=geo.kbH*.62;geo.k={};
-  for(let m=L.lo;m<=L.hi;m++)geo.k[m]=isW(m)?{x:whites.indexOf(m)*ww,w:ww,white:true}:{x:(whites.indexOf(m-1)+1)*ww-bw/2,w:bw,white:false};
+  for(let m=geo.lo;m<=geo.hi;m++)geo.k[m]=isW(m)?{x:whites.indexOf(m)*ww,w:ww,white:true}:{x:(whites.indexOf(m-1)+1)*ww-bw/2,w:bw,white:false};
 }
 const layoutObs=new ResizeObserver(layout);layoutObs.observe(cv);
+function ppbNow(){return Math.max((H-geo.kbH-6)/S.lesson.view,56)} // au moins 56 px par temps, pour des notes lisibles sur un écran bas
 function rr(x,y,w,h,r){cx.beginPath();cx.roundRect?cx.roundRect(x,y,w,h,r):cx.rect(x,y,w,h)}
 function draw(){
   if(!W)return;
-  const L=S.lesson,t=now(),kbY=H-geo.kbH,hitY=kbY-6,ppb=hitY/L.view,pos=P.pos;
+  const L=S.lesson,t=now(),kbY=H-geo.kbH,hitY=kbY-6,ppb=ppbNow(),pos=P.pos;
   cx.fillStyle='#141414';cx.fillRect(0,0,W,H);
   cx.strokeStyle='#232323';cx.lineWidth=1;
-  for(let m=L.lo;m<=L.hi;m++){const k=((m%12)+12)%12;if(k===0||k===5){const x=Math.round(geo.k[m].x)+.5;cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,hitY);cx.stroke()}}
+  for(let m=geo.lo;m<=geo.hi;m++){const k=((m%12)+12)%12;if(k===0||k===5){const x=Math.round(geo.k[m].x)+.5;cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,hitY);cx.stroke()}}
   cx.save();cx.beginPath();cx.rect(0,0,W,hitY);cx.clip();
   cx.strokeStyle='#3a3a3a';cx.fillStyle='#6a6a6a';cx.font='600 12px Inter,sans-serif';cx.textAlign='left';cx.textBaseline='bottom';
   boundaries().forEach((b,k)=>{const y=hitY-(b-pos)*ppb;if(y<0||y>hitY+2)return;cx.beginPath();cx.moveTo(0,Math.round(y)+.5);cx.lineTo(W,Math.round(y)+.5);cx.stroke();cx.fillText(String(k+1),4,y-2)});
@@ -443,10 +461,10 @@ function draw(){
     if(lit[m]){cx.globalAlpha=lit[m].a*(white?.8:1);cx.fillStyle=lit[m].c;cx.fill();cx.globalAlpha=1}
     const f=fl(m);if(f){cx.globalAlpha=f.a*.85;cx.fillStyle=f.c;cx.fill();cx.globalAlpha=1}
     if(!white){cx.fillStyle='#3a3a3a';cx.fillRect(g.x+2,kbY+h-7,g.w-4,3)}
-    else if(g.w>11&&(((m%12)+12)%12===0||g.w>26)){cx.fillStyle=m%12===0?'#141414':'#8a877f';cx.font=`${m%12===0?600:400} ${Math.min(12,g.w*.4)}px Inter,sans-serif`;cx.textAlign='center';cx.textBaseline='bottom';cx.fillText(m%12===0&&g.w>18?nmo(m):nm(m).slice(0,g.w<18?1:3),g.x+g.w/2,H-6)}
+    else if(g.w>11&&(((m%12)+12)%12===0||g.w>26)){cx.fillStyle=m%12===0?'#141414':'#8a877f';cx.font=`${m%12===0?600:400} ${Math.max(9,Math.min(12,g.w*.4))}px Inter,sans-serif`;cx.textAlign='center';cx.textBaseline='bottom';cx.fillText(m%12===0&&g.w>18?nmo(m):nm(m).slice(0,g.w<14?1:3),g.x+g.w/2,H-6)}
   };
-  for(let m=L.lo;m<=L.hi;m++)if(isW(m))key(m,true);
-  for(let m=L.lo;m<=L.hi;m++)if(!isW(m))key(m,false);
+  for(let m=geo.lo;m<=geo.hi;m++)if(isW(m))key(m,true);
+  for(let m=geo.lo;m<=geo.hi;m++)if(!isW(m))key(m,false);
   const h=hud();
   if(h.es||h.hs){cx.font='600 14px Inter,sans-serif';cx.textAlign='right';cx.textBaseline='top';
     const lines=[h.es&&['À jouer  '+h.es,'#ffffff'],h.hs&&['Entendu  '+h.hs+h.cs,h.cc]].filter(Boolean);
@@ -477,7 +495,7 @@ function dragStart(e,kind){
 function dragMove(e){
   if(!drag||e.pointerId!==drag.id)return;
   if(drag.kind==='tl'){const r=$('#tl').getBoundingClientRect();seek((e.clientX-r.left)/r.width*S.lesson.beats)}
-  else{const ppb=(H-geo.kbH-6)/S.lesson.view;seek(drag.pos+(e.clientY-drag.y)/ppb)}
+  else{seek(drag.pos+(e.clientY-drag.y)/ppbNow())}
 }
 function dragEnd(e){if(!drag||e.pointerId!==drag.id)return;const w=drag.was,moved=Math.abs(e.clientY-drag.y)>4||drag.kind==='tl';drag=null;if(w&&moved)setPlaying(true)}
 $('#tl').addEventListener('pointerdown',e=>dragStart(e,'tl'));
@@ -569,11 +587,24 @@ function pick(l){
 }
 function setHands(h){S.hands=h;['L','B','R'].forEach(k=>$('#h'+k).setAttribute('aria-pressed',String(k===h)));seek(P.pos,true)}
 function setTempo(v){S.pct=Math.max(30,Math.min(150,v));$('#tVal').textContent=S.pct+'%'}
-$('#lessons').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(LESSONS.find(l=>l.id===b.dataset.id))});
-const land=matchMedia('(orientation:landscape) and (max-height:520px)');
-const toInst=()=>{if(land.matches)document.querySelector('.inst').scrollIntoView({block:'start'})};
-land.addEventListener?.('change',toInst);
-$('#play').onclick=()=>{toInst();if(P.demo)stopDemo();else setPlaying(!P.playing)};
+$('#lessons').addEventListener('click',e=>{const b=e.target.closest('button');if(b){pick(LESSONS.find(l=>l.id===b.dataset.id));$('#sheet').hidden=true}});
+/* ---------- mode téléphone : le piano occupe l'écran, le reste passe dans le menu ---------- */
+const movable=['.top','#lessons','#metro','#loopSeg','#accomp','#loose','.note'].map(sel=>{const el=document.querySelector(sel),ph=document.createComment(sel);el.before(ph);return {el,ph}});
+let phone=null;
+function applyMode(){
+  const on=Math.min(innerWidth,innerHeight)<540;
+  if(on===phone)return;phone=on;
+  document.documentElement.classList.toggle('phone',on);
+  if(on){const body=$('#sheetBody'),secs=document.createElement('div');secs.className='secs';
+    movable.forEach(({el})=>{if(['#metro','#loopSeg','#accomp','#loose'].some(x=>el.matches(x)))secs.append(el);else if(el.matches('.note')){body.append(secs,el)}else body.append(el)});
+    if(!secs.parentNode)body.append(secs);}
+  else{movable.forEach(({el,ph})=>ph.after(el));$('#sheetBody').innerHTML='';$('#sheet').hidden=true}
+  setPlaying(P.playing);layout();
+}
+addEventListener('resize',()=>{clearTimeout(applyMode.t);applyMode.t=setTimeout(applyMode,150)});
+$('#menuBtn').onclick=()=>{if(P.playing)setPlaying(false);$('#sheet').hidden=false};
+$('#sheetX').onclick=()=>{$('#sheet').hidden=true};
+$('#play').onclick=()=>{if(P.demo)stopDemo();else setPlaying(!P.playing)};
 $('#listen').onclick=()=>{if(P.demo)stopDemo();else{setPlaying(false);startDemo()}};
 $('#hL').onclick=()=>setHands('L');$('#hB').onclick=()=>setHands('B');$('#hR').onclick=()=>setHands('R');
 $('#tMinus').onclick=()=>setTempo(S.pct-10);$('#tPlus').onclick=()=>setTempo(S.pct+10);
@@ -608,8 +639,8 @@ cv.addEventListener('pointerdown',e=>{
   const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,kbY=H-geo.kbH,L=S.lesson;
   if(y<kbY-6){dragStart(e,'roll');return}
   e.preventDefault();let hit=null;
-  if(y<kbY+geo.bh)for(let m=L.lo;m<=L.hi;m++){const g=geo.k[m];if(!g.white&&x>=g.x&&x<=g.x+g.w)hit=m}
-  if(hit===null)for(let m=L.lo;m<=L.hi;m++){const g=geo.k[m];if(g.white&&x>=g.x&&x<g.x+g.w)hit=m}
+  if(y<kbY+geo.bh)for(let m=geo.lo;m<=geo.hi;m++){const g=geo.k[m];if(!g.white&&x>=g.x&&x<=g.x+g.w)hit=m}
+  if(hit===null)for(let m=geo.lo;m<=geo.hi;m++){const g=geo.k[m];if(g.white&&x>=g.x&&x<g.x+g.w)hit=m}
   if(hit!==null)noteOn(hit,now(),'ui');
 });
 cv.addEventListener('pointermove',dragMove);cv.addEventListener('pointerup',dragEnd);cv.addEventListener('pointercancel',dragEnd);
@@ -628,7 +659,7 @@ function loop(){
   try{if(S.src==='mic')listenFrame();update();draw();tlFrame()}catch(err){console.error(err)}
   requestAnimationFrame(loop);
 }
-renderLessons();pick(S.lesson);loop();
+renderLessons();pick(S.lesson);applyMode();loop();
 }
 </script>
 </body>
