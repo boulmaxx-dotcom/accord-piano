@@ -168,6 +168,18 @@ const fe=[ // Lettre à Élise, début, en doubles croches [note,début,durée,m
  [69,32,2,'R'],[45,32,1,'L'],[52,33,1,'L'],[57,34,1,'L'],[60,35,1,'R'],[64,36,1,'R'],[69,37,1,'R'],
  [71,38,2,'R'],[40,38,1,'L'],[52,39,1,'L'],[56,40,1,'L'],[64,41,1,'R'],[72,42,1,'R'],[71,43,1,'R'],
  [69,44,4,'R'],[45,44,1,'L'],[52,45,1,'L'],[57,46,2,'L']].map(([m,s,d,h])=>[m,s/4,d/4,h]);
+// Prélude en Do (Bach, BWV 846), mesures 1 à 8 : par demi-mesure, deux notes tenues à la main gauche puis trois notes répétées à la main droite
+const prelude=[[60,64,67,72,76],[60,62,69,74,77],[59,62,67,74,77],[60,64,67,72,76],[60,64,69,76,81],[60,62,66,69,74],[59,62,67,74,79],[59,60,64,67,72]]
+ .flatMap((c,k)=>[0,2].flatMap(h=>{const b0=k*4+h;return [[c[0],b0,2,'L'],[c[1],b0+.25,1.75,'L'],...[2,3,4,2,3,4].map((j,q)=>[c[j],b0+.5+q*.25,.25,'R'])]}));
+// Sonate au clair de lune (Beethoven, op. 27 n° 2), introduction : triolets à la main droite, octaves à la main gauche
+const lune14=[];
+{const tri=(b,n,beats)=>{for(let i=0;i<beats;i++)n.forEach((m,j)=>lune14.push([m,b+i+j/3,1/3,'R']))};
+ const oct=(lo,b,d)=>lune14.push([lo,b,d,'L'],[lo+12,b,d,'L']);
+ oct(37,0,4);tri(0,[56,61,64],4);
+ oct(35,4,4);tri(4,[56,61,64],4);
+ oct(33,8,2);tri(8,[57,61,64],2);oct(30,10,2);tri(10,[57,62,66],2);
+ oct(32,12,2);oct(32,14,2);tri(12,[56,60,66],1);tri(13,[56,61,64],1);tri(14,[56,61,63],1);tri(15,[54,60,63],1);
+ oct(37,16,4);[56,61,64].forEach(m=>lune14.push([m,16,4,'R']));}
 const LESSONS=[
  {id:'cinq',t:'Cinq doigts en Do',lv:'Débutant',bpm:70,meas:4,tip:'Pouce sur Do, un doigt par touche : la main ne bouge pas.',
   r:[[60,1],[62,1],[64,1],[65,1],[67,2],[65,1],[64,1],[62,1],[60,2]]},
@@ -177,16 +189,37 @@ const LESSONS=[
  {id:'jacques',t:'Frère Jacques',lv:'Débutant',bpm:90,meas:4,tip:'Sol est tenu deux temps : comptez « un, deux » avant de repartir.',
   r:[[60,1],[62,1],[64,1],[60,1],[60,1],[62,1],[64,1],[60,1],[64,1],[65,1],[67,2],[64,1],[65,1],[67,2]],
   l:[[48,0,4],[48,4,4],[48,8,4],[48,12,4]]},
+ {id:'jingle',t:'Vive le vent (Jingle Bells)',lv:'Débutant',bpm:110,meas:4,tip:'Le refrain tient sur cinq notes : Do, Ré, Mi, Fa, Sol. Gardez la main posée, pouce sur Do.',
+  r:[[64,1],[64,1],[64,2],[64,1],[64,1],[64,2],[64,1],[67,1],[60,1.5],[62,.5],[64,4],
+     [65,1],[65,1],[65,1.5],[65,.5],[65,1],[64,1],[64,1],[64,.5],[64,.5],[64,1],[62,1],[62,1],[64,1],[62,2],[67,2],
+     [64,1],[64,1],[64,2],[64,1],[64,1],[64,2],[64,1],[67,1],[60,1.5],[62,.5],[64,4],
+     [65,1],[65,1],[65,1.5],[65,.5],[65,1],[64,1],[64,1],[64,.5],[64,.5],[67,1],[67,1],[65,1],[62,1],[60,4]],
+  l:[[48,0,4],[48,4,4],[48,8,4],[48,12,4],[53,16,4],[48,20,4],[43,24,4],[43,28,4],[48,32,4],[48,36,4],[48,40,4],[48,44,4],[53,48,4],[48,52,4],[43,56,4],[48,60,4]]},
+ {id:'anniv',t:'Joyeux anniversaire',lv:'Débutant',bpm:90,meas:3,m0:1,tip:'Les deux premières notes forment une levée : la seconde est très courte. Le saut vers le Sol aigu se prépare pendant la mesure précédente.',
+  r:[[67,.75],[67,.25],[69,1],[67,1],[72,1],[71,2],[67,.75],[67,.25],[69,1],[67,1],[74,1],[72,2],[67,.75],[67,.25],[79,1],[76,1],[72,1],[71,1],[69,1],[77,.75],[77,.25],[76,1],[72,1],[74,1],[72,3]],
+  l:[[48,1,3],[43,4,3],[43,7,3],[48,10,3],[48,13,3],[53,16,3],[48,19,2],[43,21,1],[48,22,3]]},
  {id:'ode',t:'Ode à la joie',lv:'Facile',bpm:90,meas:4,tip:'Le rythme pointé (Mi long, Ré court) est le piège : allongez la première note.',
   r:[[64,1],[64,1],[65,1],[67,1],[67,1],[65,1],[64,1],[62,1],[60,1],[60,1],[62,1],[64,1],[64,1.5],[62,.5],[62,2],
      [64,1],[64,1],[65,1],[67,1],[67,1],[65,1],[64,1],[62,1],[60,1],[60,1],[62,1],[64,1],[62,1.5],[60,.5],[60,2]],
   l:[[48,0,4],[43,4,4],[48,8,4],[43,12,4],[48,16,4],[43,20,4],[48,24,4],[43,28,2],[48,30,2]]},
+ {id:'menuet',t:'Menuet en Sol',lv:'Facile',bpm:100,meas:3,tip:'Petzold, longtemps attribué à Bach. Main gauche simplifiée : une basse par mesure. Les croches doivent rester égales.',
+  r:[[74,1],[67,.5],[69,.5],[71,.5],[72,.5],[74,1],[67,1],[67,1],[76,1],[72,.5],[74,.5],[76,.5],[78,.5],[79,1],[67,1],[67,1],
+     [72,1],[74,.5],[72,.5],[71,.5],[69,.5],[71,1],[72,.5],[71,.5],[69,.5],[67,.5],[66,1],[67,.5],[69,.5],[71,.5],[67,.5],[69,3],
+     [74,1],[67,.5],[69,.5],[71,.5],[72,.5],[74,1],[67,1],[67,1],[76,1],[72,.5],[74,.5],[76,.5],[78,.5],[79,1],[67,1],[67,1],
+     [72,1],[74,.5],[72,.5],[71,.5],[69,.5],[71,1],[72,.5],[71,.5],[69,.5],[67,.5],[69,1],[71,.5],[69,.5],[67,.5],[66,.5],[67,3]],
+  l:[[55,0,3],[59,3,3],[60,6,3],[59,9,3],[57,12,3],[55,15,3],[50,18,3],[50,21,3],[55,24,3],[59,27,3],[60,30,3],[59,33,3],[57,36,3],[55,39,3],[50,42,3],[43,45,3]]},
  {id:'elise',t:'Lettre à Élise (début)',lv:'Moyen',bpm:60,meas:1.5,m0:.5,tip:'La main gauche et la main droite se passent le relais : écoutez une seule ligne de doubles croches régulières.',abs:fe},
  {id:'gdo',t:'Gamme de Do majeur',lv:'Facile',bpm:80,meas:4,tip:'En montant, passez le pouce sous le 3e doigt après Mi ; en descendant, le 3e enjambe le pouce sur Fa.',
   r:[[60,1],[62,1],[64,1],[65,1],[67,1],[69,1],[71,1],[72,2],[71,1],[69,1],[67,1],[65,1],[64,1],[62,1],[60,2]],
   l:[[48,0,1],[50,1,1],[52,2,1],[53,3,1],[55,4,1],[57,5,1],[59,6,1],[60,7,2],[59,9,1],[57,10,1],[55,11,1],[53,12,1],[52,13,1],[50,14,1],[48,15,2]]},
  {id:'gsol',t:'Gamme de Sol majeur',lv:'Moyen',bpm:80,meas:4,tip:'Un seul dièse : Fa♯, la touche noire entre Fa et Sol.',
-  r:[[67,1],[69,1],[71,1],[72,1],[74,1],[76,1],[78,1],[79,2],[78,1],[76,1],[74,1],[72,1],[71,1],[69,1],[67,2]]}
+  r:[[67,1],[69,1],[71,1],[72,1],[74,1],[76,1],[78,1],[79,2],[78,1],[76,1],[74,1],[72,1],[71,1],[69,1],[67,2]]},
+ {id:'canon',t:'Canon de Pachelbel',lv:'Moyen',bpm:70,meas:4,tip:'La basse répète huit notes en boucle. Apprenez-la seule d\'abord : la main droite se pose ensuite dessus.',
+  r:[[78,2],[76,2],[74,2],[73,2],[71,2],[69,2],[71,2],[73,2],[74,2],[73,2],[71,2],[69,2],[67,2],[66,2],[67,2],[64,2],
+     [62,1],[66,1],[69,1],[67,1],[66,1],[62,1],[66,1],[64,1],[62,1],[59,1],[62,1],[69,1],[67,1],[71,1],[69,1],[67,1]],
+  l:[0,16,32].flatMap(o=>[50,45,47,42,43,38,43,45].map((m,i)=>[m,o+i*2,2]))},
+ {id:'prelude',t:'Prélude en Do (Bach)',lv:'Moyen',bpm:60,meas:4,tip:'Chaque demi-mesure est un accord brisé : repérez l\'accord, la main garde la même forme pendant toute la mesure.',abs:prelude},
+ {id:'cdlune',t:'Sonate au clair de lune (intro)',lv:'Moyen',bpm:52,meas:4,tip:'Beethoven. Triolets réguliers et très doux à la main droite, octaves tenues à la main gauche. Ne pressez pas.',abs:lune14},
 ];
 function build(l){
   const ns=[];
