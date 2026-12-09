@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta name="build" content="__BUILD__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Accord, prof de piano</title>
 <meta name="claude:search" content="Application d'apprentissage du piano : les notes des deux mains tombent sur un clavier, main gauche en bleu et main droite en orange, et l'application écoute au micro, au clavier ou par un piano USB pour corriger. On contrôle le défilement avec une barre graduée, on revient en arrière, on boucle un passage, on règle le tempo et on choisit la main à travailler. Ressemble à un professeur de piano virtuel ou à un tutoriel de notes qui tombent.">
@@ -82,6 +83,7 @@ kbd{font:600 13px Inter,sans-serif;border:1px solid var(--line);border-radius:4p
 #menuBtn,.s{display:none}
 .sheet{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .sheet[hidden]{display:none}
+#updBtn[hidden]{display:none}#updBtn{background:#ff8a2a;color:#111;border-color:#ff8a2a}
 .sheetHead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:8px}
 .sheetHead b{font:800 22px Archivo,Inter,sans-serif}
 .sheet .top{padding:0 0 12px}.sheet h1{display:none}
@@ -126,6 +128,7 @@ html.phone .fig{flex:1 1 auto;height:auto;min-height:0}html.phone .status{displa
     </div>
     <div class="bar">
       <button id="menuBtn" aria-label="Morceaux et réglages">☰</button>
+      <button id="updBtn" hidden title="Une nouvelle version est en ligne">↻ Mettre à jour</button>
       <button id="play">▶ Lecture</button>
       <div class="seg" role="group" aria-label="Main travaillée">
         <button id="hL" aria-pressed="false"><span class="dot" style="background:var(--lh)"></span><span class="l">Gauche</span><span class="s">G</span></button>
@@ -992,6 +995,32 @@ function loop(){
   requestAnimationFrame(loop);
 }
 renderLessons();pick(S.lesson);applyMode();loop();loadCatalog();
+/* ---------- mise à jour automatique ----------
+   Le déploiement remplace __BUILD__ par l'identifiant du commit. L'appli compare le sien à celui en ligne :
+   au lancement et au retour dans l'appli, elle se recharge seule si rien ne joue ; sinon un bouton apparaît.
+   Les morceaux importés et les étoiles sont dans le navigateur : un rechargement ne les efface pas. */
+const BUILD=document.querySelector('meta[name=build]').content;
+let newBuild=null;
+function applyUpdate(){
+  try{sessionStorage.setItem('accord.upd',newBuild)}catch(e){}
+  location.replace(location.pathname+'?v='+newBuild.slice(0,7));
+}
+async function checkUpdate(auto){
+  if(BUILD==='__BUILD__'||!navigator.onLine)return;
+  try{
+    const r=await fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'});if(!r.ok)return;
+    const m=(await r.text()).match(/<meta name="build" content="([0-9a-f]{7,40})">/);
+    if(!m||m[1]===BUILD)return;
+    newBuild=m[1];
+    let tried=null;try{tried=sessionStorage.getItem('accord.upd')}catch(e){}
+    if(auto&&!P.playing&&!P.demo&&tried!==newBuild)applyUpdate();
+    else $('#updBtn').hidden=false;
+  }catch(e){}
+}
+$('#updBtn').addEventListener('click',()=>{if(newBuild){try{sessionStorage.removeItem('accord.upd')}catch(e){}applyUpdate()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate(true)});
+setTimeout(()=>checkUpdate(true),1500);
+setInterval(()=>checkUpdate(false),5*60e3);
 }
 </script>
 </body>
