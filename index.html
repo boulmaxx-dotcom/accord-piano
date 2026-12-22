@@ -274,7 +274,7 @@ LESSONS.forEach(build);
 
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let best=store.get('accord.best',{});
-const S={lesson:LESSONS[1],mode:'wait',pct:100,src:'keys',loose:true,hands:'B',accomp:true,metro:false,loop:false,A:null,B:null,oct:0,zoom:store.get('accord.zoom','piece'),names:store.get('accord.names',false)};
+const S={lesson:LESSONS[1],mode:'wait',pct:100,src:'keys',loose:true,hands:'B',accomp:true,accompMic:false,metro:false,loop:false,A:null,B:null,oct:0,zoom:store.get('accord.zoom','piece'),names:store.get('accord.names',false)};
 const P={pos:0,playing:false,demo:false,res:[],extra:0,lastOkM:null,lastOkT:-9,hold:null,count:null,done:false,last:now(),err:null,errs:[],v:1,lastG:null,glide:null};
 const dbg=window.accordDebug={log:[],P,S};
 const bpmE=()=>S.lesson.bpm*S.pct/100;
@@ -489,7 +489,7 @@ function click(acc){
 
 /* ---------- micro (YIN sur signal sous-échantillonné) ---------- */
 let an=null,anF=null,micStream=null,micZero=null,raw=null,buf=null,spec=null,muteUntil=0;
-const det={};
+const det={},hits=dbg.hits=[]; // hits : dernières notes validées au micro, avec leurs mesures, pour comprendre une avance injustifiée
 function detReset(){Object.assign(det,{lastM:null,stab:0,peak:0,low:.0005,armed:true,m:null,cents:0,rms:0,floor:.0005,att:null,hist:[],hit:{},same:{},seen:{},since:-9,ons:-9,strike:0,t0:0,ahead:{l:[]},part:null,done:-9,done0:-9,at:-9,zero:0,resume:0})}
 detReset();
 async function startMic(){
@@ -590,7 +590,9 @@ function listenFrame(){
   // force de la dernière frappe, oubliée en deux secondes environ : bien en dessous, il ne reste que la résonance
   det.strike=Math.max(rms,det.strike*Math.exp(-Math.min(.1,t-det.t0)*.35));det.t0=t;
   if(t>muteUntil&&P.playing&&!P.demo){
-    const ons=det.armed&&rms>Math.max(det.low*1.45,gate*1.3);
+    // avec la pédale le volume ne redescend jamais assez pour réarmer : une hausse brusque en 0,12 s compte aussi
+    const dip=Math.min(...det.hist.filter(h=>t-h.t<.12).map(h=>h.rms)),jump=t-det.ons>.25&&rms>dip*1.35&&rms>.25*det.strike;
+    const ons=(det.armed&&rms>Math.max(det.low*1.45,gate*1.3))||(jump&&rms>gate*1.3);
     if(ons){det.ons=t;det.att={t:t-.05,p:{},done:false};det.armed=false;det.peak=det.low=rms}
     const L=S.lesson,before=det.hist.find(h=>t-h.t<.07),tail=rms<.45*Math.max(rms,...det.hist.map(h=>h.rms))&&!!before&&rms<before.rms*.85||rms<.18*det.strike,fading=rms<.92*(det.hist.find(h=>t-h.t<.11)?.rms??0), // le son s'éteint : ce qu'on entend est une résonance, pas une frappe
       tg=rms>gate?micTargets():[],solo=tg.length===1,known=new Set(tg.map(i=>L.notes[i].m));
@@ -613,12 +615,16 @@ function listenFrame(){
         return true;
       });
       // l'attaque d'une corde fait du bruit partout : la note doit tenir quelques images avant d'être crue
+      // sans attaque récente, une petite remontée n'est qu'un battement entre cordes qui résonnent (pédale surtout)
+      if(q!==undefined&&t-det.ons>.4&&(q!==clear||(rise(q)>-50&&rise(q)<8))){delete det.seen[i];continue}
       if(q===undefined){delete det.seen[i];continue}
       if(det.seen[i]?.q!==q)det.seen[i]={q,t};
       if(t-det.seen[i].t<.035||(det.att&&t-det.att.t<.13))continue;
       const at=det.att&&t-det.att.t<.4?det.att.t:t-.08;
-      for(const d of [-24,-12,0,12,24])det.hit[q+d]=t; // ses octaves résonnent aussi : elles ne valent pas une nouvelle frappe
-      if(det.att)det.att.done=true;det.okT=t;det.same[q]=det.same[e]=t;
+      const up=rise(q);for(const d of [-24,-12,0,12,24])det.hit[q+d]=t; // ses octaves résonnent aussi : elles ne valent pas une nouvelle frappe
+      if(det.att)det.att.done=true;det.okT=t;
+      hits.push({t:+t.toFixed(2),b:L.notes[i].b,e,q,clear:q===clear,ons:+(t-det.ons).toFixed(2),up:+up.toFixed(0),rms:+rms.toFixed(4),strike:+det.strike.toFixed(4),yin:m,again:again(e)||again(q),same:+(t-(det.same[q]??-9)).toFixed(2)});if(hits.length>200)hits.shift();
+      det.same[q]=det.same[e]=t;
       const b=L.notes[i].b;
       if(!det.part||Math.abs(det.part.b-b)>CHORD_WIN)det.part={b,t,n:0};
       det.part.n++;det.at=at;
@@ -646,11 +652,22 @@ function listenFrame(){
         for(const i of ok)noteOn(L.notes[i].m,from,'mic',i);
       }
     }
-    // accord en partie entendu : au bout de 0,35 s la moitié des notes suffit, le reste est marqué « non vérifié »
-    if(det.part&&t-det.part.t>.35){
-      const rest=L.notes.map((n,i)=>i).filter(i=>active(L.notes[i])&&open(i)&&Math.abs(L.notes[i].b-det.part.b)<=CHORD_WIN);
+    // accord en partie entendu
+    if(det.part){
+      const pt=det.part,grp=L.notes.map((n,i)=>i).filter(i=>active(L.notes[i])&&Math.abs(L.notes[i].b-pt.b)<=CHORD_WIN),rest=grp.filter(open);
+      const skip=()=>{rest.forEach(i=>{P.res[i].ok=true;P.res[i].unv=true});groupDone(pt.b,t);det.part=null};
       if(!rest.length)det.part=null;
-      else if(det.part.n>=rest.length){rest.forEach(i=>{P.res[i].ok=true;P.res[i].unv=true});groupDone(det.part.b,t);det.part=null}
+      else if(pt.n<rest.length);
+      else if(!waits()){if(t-pt.t>.35)skip()}
+      // Attente et Suivi : on attend les notes manquantes. On ne passe que si le pianiste rejoue l'accord ou joue la suite
+      else if(det.ons>pt.t+.25&&t-det.ons>.13&&t-det.ons<.5&&!tail){
+        const nx=nextGroups(2)[1],go=nx&&nx.i.filter(i=>{const q=L.notes[i].m;return !known.has(q)&&(q===clear||(rise(q)>=12&&notePresent(q,hz,top)))});
+        if(go&&go.length>=Math.ceil(nx.i.length/2)){
+          skip();det.at=det.ons-.05;det.part={b:nx.b,t,n:go.length};det.okT=t;if(det.att)det.att.done=true;
+          for(const i of go){const q=L.notes[i].m;det.same[q]=t;for(const d of [-24,-12,0,12,24])det.hit[q+d]=t}
+          for(const i of go)noteOn(L.notes[i].m,det.at,'mic',i);
+        }else if(t-det.ons>.3&&grp.some(i=>P.res[i].ok&&rise(L.notes[i].m)>=8)){skip();if(det.att)det.att.done=true}
+      }
     }
     // note fausse : hauteur stable, aucune note attendue reconnue 0,26 s après l'attaque
     if(!det.att&&!tail&&m!==null&&det.stab>=3&&m!==det.named&&t-(det.okT??-9)>.3&&m>=21&&m<=108&&rise(m)>8&&notePresent(m,hz,top))det.att={t:t-.08,p:{},done:false};
@@ -687,6 +704,9 @@ async function startUsb(){
 }
 
 /* ---------- moteur ---------- */
+// au micro, l'appli s'entendrait jouer l'autre main et avancerait toute seule : elle se tait, sauf demande expresse (casque)
+const accompOn=()=>S.src==='mic'?S.accompMic:S.accomp;
+const showAccomp=()=>$('#accomp').setAttribute('aria-pressed',String(accompOn()));
 const waits=()=>S.mode!=='tempo';
 const open=i=>!P.res[i].ok&&!P.res[i].miss;
 const winBeats=()=>{const bps=bpmE()/60;return Math.min(.35,.6/bps)*bps};
@@ -762,7 +782,7 @@ function update(){
     else if(beatNo(np)>beatNo(P.pos))click(isDown(beatNo(np)))}
   if(counting&&np>=P.count.end)P.count=null;
   L.notes.forEach((n,i)=>{const r=P.res[i];
-    if(n.b>=P.pos-1e-9&&n.b<np&&!r.auto&&(P.demo||(!active(n)&&S.accomp))){r.auto=true;tone(n.m,0,(n.sd||n.d)/bps,active(n)?.72:.45,n.v||82);flash[n.m]={t,c:HC[n.h]}}});
+    if(n.b>=P.pos-1e-9&&n.b<np&&!r.auto&&(P.demo||(!active(n)&&accompOn()))){r.auto=true;tone(n.m,0,(n.sd||n.d)/bps,active(n)?.72:.45,n.v||82);flash[n.m]={t,c:HC[n.h]}}});
   if(S.loop&&S.A!==null&&S.B!==null&&np>=S.B){np=S.A;resetFrom(S.A)}
   P.pos=np;
   if(np>=L.beats+.25){P.pos=L.beats;setPlaying(false);if(P.demo){stopDemo(true)}else finish()}
@@ -1496,12 +1516,15 @@ $('#mFollow').onclick=async()=>{
 };
 function setZoom(z){S.zoom=z;store.set('accord.zoom',z);geo.cw=null;[['#zFull','full'],['#zPiece','piece'],['#zClose','close']].forEach(([q,v])=>$(q).setAttribute('aria-pressed',String(v===z)))}
 $('#zFull').onclick=()=>setZoom('full');$('#zPiece').onclick=()=>setZoom('piece');$('#zClose').onclick=()=>setZoom('close');
-$('#accomp').onclick=()=>{S.accomp=!S.accomp;$('#accomp').setAttribute('aria-pressed',String(S.accomp))};
+$('#accomp').onclick=()=>{
+  if(S.src==='mic'){S.accompMic=!S.accompMic;if(S.accompMic)setStatus('Mettez un casque : sans lui, le micro entend l\'autre main et le morceau avance tout seul.')}else S.accomp=!S.accomp;
+  showAccomp();
+};
 const showNames=on=>{S.names=on;store.set('accord.names',on);$('#names').setAttribute('aria-pressed',String(on))};
 $('#names').onclick=()=>showNames(!S.names);showNames(S.names);
 $('#loose').onclick=()=>{S.loose=!S.loose;$('#loose').setAttribute('aria-pressed',String(S.loose))};
 $('#ovX').onclick=hideOv;
-function setSrc(s){S.src=s;store.set('accord.src',s);['Mic','Usb','Keys'].forEach(k=>$('#src'+k).setAttribute('aria-pressed',String(k.toLowerCase()===s)))}
+function setSrc(s){S.src=s;showAccomp();store.set('accord.src',s);['Mic','Usb','Keys'].forEach(k=>$('#src'+k).setAttribute('aria-pressed',String(k.toLowerCase()===s)))}
 $('#srcKeys').onclick=()=>{setSrc('keys');setStatus('Mode clavier : cliquez les touches ou utilisez le clavier de l\'ordinateur.')};
 async function useMic(){
   if(P.demo)stopDemo(false);
