@@ -20,7 +20,7 @@ const r=await p.evaluate(async([cas,main])=>{const {S,P}=accordDebug,N=S.lesson.
   if(ms.length===g.length&&g.some(i=>!P.res[i].ok)){again++;micPlay(ms,.2,cas==='pedale'?3.5:.7);await wait(1100)} // on rejoue une fois, comme on le ferait
   const g2=next(),b2=g2?N[g2[0]].b:1e9,groups=[...new Set(N.filter((n,i)=>A(i)&&n.b>b+.08&&n.b<b2-1e-6).map(n=>n.b.toFixed(1)))];
   if(ms.length&&b2<=b+1e-6){stuck++;log.push('bloqué '+ms);g.forEach(i=>P.res[i].ok=true);P.hold=null}
-  if(groups.length){over+=groups.length;log.push('joué '+ms+'@'+b.toFixed(1)+' puis avancé de '+groups.length+' : '+(accordDebug.hits||[]).slice(h0).map(h=>[h.b.toFixed(1),h.e+'<'+h.q,h.clear?'C':'',h.again?'A':'','ons'+h.ons,'up'+h.up,h.rms+'/'+h.strike,'yin'+h.yin,'same'+h.same].join(' ')).join(' | '))}
+  if(groups.length){over+=groups.length;log.push('joué '+ms+'@'+b.toFixed(1)+' puis avancé de '+groups.length+' : '+(accordDebug.hits||[]).slice(h0).map(h=>[h.how,'k'+h.k,'g'+h.g+'/'+h.free,'flux'+h.flux].join(' ')).join(' | '))}
   if(ms.length&&ms.length<g.length&&b2>b+.08&&!groups.length)log.push('passé sans '+g.map(i=>N[i].m).filter(m=>!ms.includes(m))+' @'+b.toFixed(1)),over++;
   if(!ms.length&&b2>b+.05){over++;log.push('avancé sans jouer @'+b.toFixed(1))}
  }return {groupes:k,avances:over,rejouées:again,bloqués:stuck,erreurs:P.errs.length,détail:log.slice(0,7)}},[cas,main]);

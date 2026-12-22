@@ -4,13 +4,30 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 
 ## Points ouverts
 
-- **Jamais essayé par l'IA sur un vrai piano, un vrai téléphone ou Safari** : tous les essais utilisent Chromium et un faux micro. L'appli est utilisée sur iPhone, depuis l'écran d'accueil.
+- **Jamais essayé par l'IA sur un vrai téléphone ou Safari.** L'écoute est réglée sur deux enregistrements d'un vrai piano faits avec le dictaphone, qui traite peut-être le son autrement que le micro ouvert par Safari. L'appli est utilisée sur iPhone, depuis l'écran d'accueil.
 - **Son absent après Écouter, pause, Écouter** : panne signalée le 22/12/2026, jamais reproduite dans Chromium, cause inconnue. Une surveillance relance le son ; à confirmer sur l'appareil. Si elle revient, regarder `accordDebug.audio()` et `accordDebug.rebuilt`.
-- **Suivi en jeu rapide** : le défilement peut prendre du retard ou décrocher. Aux derniers essais sans arrêt : Lettre à Élise à 100 %, de 33 à 49 notes sur 53 selon l'essai ; à 60 %, 37 sur 38 ; Nocturne de Chopin à 70 %, 35 sur 39 ; La Foule à 60 %, 71 sur 114 ; Clair de lune (playlist) à 100 %, 35 sur 35.
-- **Suivi trop en avance** : signalé deux fois sur un vrai piano, corrigé deux fois dans les essais. Avec la pédale il reste jusqu'à 2 avances injustifiées sur une trentaine de groupes. À confirmer sur un vrai piano ; sinon, demander `accordDebug.hits` ou un enregistrement du piano pour l'ajouter aux essais.
+- **Suivi après plusieurs fausses notes de suite** : il attend, puis rejoint le joueur dès qu'une ou deux frappes correspondent nettement. Sur la fin des deux enregistrements, où la main gauche s'écarte de la partition, il a fallu jusqu'à 8 s.
+- **Suivi trop en avance** : aucune avance à tort sur les 35 premiers groupes des deux enregistrements. Il reste un cas simulé : dans un ornement joué très lentement, la note suivante peut passer avec la première.
 - **Mesures de la playlist** : le premier temps est estimé et peut être décalé. Pour les morceaux en triolets (Clair de lune), la pulsation trouvée est celle des triolets. Piste : un bouton « le premier temps est ici ».
-- **Notes fausses** : parfois non signalées, surtout dans l'aigu ou pendant un accord, et parfois signalées à tort.
-- **Accord au micro** : si une note n'est pas entendue, il faut rejouer l'accord ; il passe alors si la moitié a été reconnue. Seul un piano USB vérifie tout. Dans l'extrême aigu, certaines notes se bloquent parfois.
+- **Notes fausses** : parfois non signalées, surtout à une octave ou un harmonique d'une note attendue (volontaire), et de temps en temps signalées à tort.
+- **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
+
+## 22/12/2026 : écoute refaite sur un vrai piano (PR 4)
+
+Constaté après la PR 3 : le décalage est toujours là, et semble pire. Deux enregistrements du vrai piano ont été fournis (non versés au dépôt : ils sont personnels). Rejoués dans l'appli, ils confirment que la PR 3 était une régression. Groupes validés au bon moment (à moins de 0,35 s de la frappe) sur les 35 premiers, avant les erreurs de jeu :
+
+| Version | Sans pédale | Avec pédale |
+|---|---|---|
+| PR 2 | 12 | 0 |
+| PR 3 | 6 | 0 |
+| PR 4 | 33 | 24 |
+
+- **Cause** : l'appli ratait une note, attendait plusieurs secondes, puis sautait jusqu'à dix groupes d'un coup. Les règles une par une (volume, montée, présence, hauteur) suffisaient au piano simulé ; sur le vrai, le bruit mécanique et la résonance en mettaient toujours une en échec.
+- **Remède** : règles remplacées par trois étages, `strikes`, `explain`, `follower` (voir AGENTS.md). Chaque frappe est décrite par ce qu'elle ajoute au son, séparée en notes et en bruit, puis comparée à la partition.
+- **Volume** : diviser le volume par 10 ne change presque rien (34 et 23). Un souffle ajouté non plus (33 et 22).
+- **Essais simulés** : Lettre à Élise à 100 %, 53 notes sur 53 (33 à 49 avant) ; à 60 %, 38 sur 38 ; Nocturne à 70 %, 39 sur 39 ; Tempo, 53 sur 53 ; jeu lent avec arrêts, 1 avance à tort sur 30 groupes.
+- Ajout de `essais/enregistrement.js`, qui rejoue n'importe quel enregistrement dans la vraie détection.
+- Calcul : environ 60 ms par frappe avec un processeur ralenti 4 fois ; peut coûter quelques images sur un vieux téléphone.
 
 ## 22/12/2026 : le Nocturne avance encore tout seul (PR 3)
 

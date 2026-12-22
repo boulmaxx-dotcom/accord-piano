@@ -24,7 +24,7 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 - **Morceaux** : `LESSONS`, `build`. Une note : `{m: hauteur MIDI, b: début, d: durée, h: 'L'|'R', v: vélocité, sd: durée sonore avec pédale}`. `b` et `d` sont en temps, à `bpm`.
 - **État** : `S` = réglages (mode, main, tempo, boucle, zoom, noms). `P` = partie en cours (`pos`, `res[i]` par note, `err`, `errs`, `v` = allure du joueur). `res[i]` : `ok`, `miss`, `wrong[]`, `unv` (acceptée sans être vérifiée). Tout est visible dans la console par `accordDebug`.
 - **Son** : `actx`, `tone`, `stopAllTones`. `watchSound` vérifie après chaque départ que l'horloge audio avance et qu'un signal sort ; sinon `rebuildAudio` reconstruit le contexte.
-- **Micro** : `startMic`, `attachMic`, `listenFrame` (voir plus bas).
+- **Micro** : `startMic`, `attachMic`, `listenFrame`, `strikes`, `explain`, `follower` (voir plus bas).
 - **Moteur** : `update` (chaque image), `noteOn` (toute note reçue, quelle que soit la source), `groupStart`, `groupDone`, `nextGroups`, `skipBefore`, `finish` (bilan). Les notes à moins de `CHORD_WIN` (0,08 temps) forment un groupe, donc un accord.
 - **Dessin** : `draw`, `frameKeys` et `targetWin` (zoom), `rangeOf`. Couleurs : `HC`, `HD`, `KC`.
 - **MIDI** : `parseMidi`, `midiSpec`, `splitHandsDP` (répartition des mains), `beatGrid` (temps et mesures).
@@ -40,31 +40,35 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 
 ## Micro : comment une note est validée
 
-`listenFrame` tourne à chaque image. Deux analyses :
-- **spectre** (FFT 8192) : on y cherche les notes attendues par la partition, une par une, accords compris (`notePresent`, `noteLevel`, `rise`) ;
-- **YIN** (une seule hauteur) : nomme la note jouée quand elle est fausse, et confirme une note seule.
+Réglé sur deux enregistrements d'un vrai piano (Nocturne op. 9 n° 2, avec et sans pédale). Quatre étapes :
 
-Réglages qui comptent, et pourquoi :
+1. **`strikes`** repère une frappe : le spectre (FFT 8192) gagne d'un coup de l'énergie par rapport à 0,067 s plus tôt. La mesure est relative au niveau du moment, donc indépendante du volume. La frappe est décrite par `D`, ce qu'elle **ajoute** au spectre (après moins avant) : les cordes qui résonnent déjà s'annulent.
+2. **`explain`** explique `D` par une somme de gabarits (`templates`) : deux timbres par touche, plus six bosses larges pour le choc du marteau et la mécanique. `g` = part expliquée en plus de ce que le bruit seul explique ; `a[m]` = part de la touche `m`.
+3. **`follower`** (Attente et Suivi) compare les groupes de la partition. `F[k]` note chaque position possible ; à chaque frappe elle peut rester (fausse note, bruit), reprendre le groupe, avancer ou sauter. L'affichage suit la meilleure. **Sans frappe, rien n'avance.** Il ne lit que la partition, jamais le volume.
+4. **`playGroup`** valide les touches entendues. L'accord passe si toutes sont là, ou, à partir de trois notes, s'il en manque au plus un tiers et que chaque main a été entendue (`unv`).
 
-| Réglage | Valeur | Raison |
+En Tempo, l'étape 3 est remplacée par le choix du groupe qui explique le mieux la frappe parmi ceux attendus à ce moment. YIN n'affiche plus que la hauteur hors lecture.
+
+Une fausse note est signalée quand la frappe n'est expliquée par aucun groupe proche et qu'une seule touche l'explique nettement.
+
+| Réglage (`FW`) | Valeur | Rôle |
 |---|---|---|
-| seuil `gate` | max(0,0006 ; 2,5 × bruit de fond) | un seuil fixe rendait l'appli sourde aux pianos captés faiblement |
-| `rise` | ≥ 6 dB (8 dB pour une touche déjà validée) | une vraie frappe fait monter le niveau de ses harmoniques |
-| attente après l'attaque | 0,13 s, puis 0,035 s de présence | le bruit du marteau excite tout le spectre |
-| `again` / `det.same` | 4 s | rejouer la même touche exige une nouvelle attaque ou une nette remontée |
-| `tail` / `det.strike` | 18 % de la dernière frappe | en dessous il ne reste que la résonance |
-| `det.low` | remis à zéro au réarmement | sinon chaque note qui s'éteint ressemble à une frappe |
-| accord partiel | Attente et Suivi : on attend les notes manquantes ; si la moitié a été entendue, rejouer l'accord ou jouer la suite débloque (`unv`). Tempo : moitié des notes après 0,35 s | passer d'office faisait avancer alors que l'autre main n'avait pas joué |
-| sans attaque depuis 0,4 s | seule une note confirmée par YIN (`clear`) compte, avec 8 dB de montée | avec la pédale, les cordes qui résonnent battent entre elles |
-| attaque (`det.ons`) | volume × 1,45 depuis le creux, ou × 1,35 en 0,12 s | avec la pédale, le volume ne redescend pas assez pour voir le creux |
-| saut en avant (Suivi) | deux groupes entendus dans l'ordre et au bon écart | une seule note en avance est souvent une résonance |
-| note fausse annoncée | 0,31 s après l'attaque | laisse le temps de reconnaître la bonne |
+| `flux` | 0,25 | force minimale d'une frappe. Une fausse frappe coûte peu, une frappe manquée décale le suivi : garder bas |
+| `need` | 0,02 | part minimale pour dire qu'une touche a sonné |
+| `gain` | 6 | poids de la ressemblance entre la frappe et le groupe |
+| `stay`, `stayG` | 0,4 et 3 | coût de rester sur place ; il monte si la frappe contient des notes nettes. Plus haut : saute plus facilement après une fausse note |
+| `skip`, `far` | 0,8 et 0,45 | coût du premier groupe sauté, puis de chaque suivant |
+| `lead` | 0,4 | avance exigée avant de sauter plus d'un groupe |
+| `fast` | 1,7 | un saut ne dépasse jamais ce que le temps écoulé permet à cette vitesse |
+| `jump` | 12 (Attente : 2) | saut maximal, pour retrouver le joueur après un trou |
+
+La décision tombe environ 0,15 s après la frappe : c'est le temps que la fenêtre d'analyse se remplisse.
 
 **L'autre main** : au micro, l'appli ne joue pas la main non travaillée (`accompOn`, `S.accompMic`), car elle s'entendrait et avancerait seule. Le bouton « Autre main jouée » la réactive, avec un casque.
 
-**Diagnostic** : `accordDebug.hits` garde les 200 dernières notes validées au micro avec leurs mesures (`ons` = âge de l'attaque, `up` = montée en dB, `strike` = dernière frappe). C'est le premier endroit où regarder si le morceau avance seul.
+**Diagnostic** : `accordDebug.hits` garde les 200 dernières frappes entendues : `k` et `b` = position retenue, `how` = `play`, `span` (groupes très rapprochés), `again` ou `stay`, `g` = part expliquée par le groupe, `free` = part expliquée par n'importe quelles touches, `bad` = fausse note signalée. Le meilleur outil reste un enregistrement du piano, rejoué par `essais/enregistrement.js`.
 
-**Le compromis central** : assouplir ces règles fait avancer le défilement tout seul ; les durcir le fait décrocher quand on joue vite. Toujours lancer `lent.js`, `avance.js` **et** `continu.js` après un changement.
+**À vérifier après un changement** : un enregistrement réel si on en a un, puis `lent.js` (avance à tort), `continu.js` (décroche) et `micro.js` (fausses notes).
 
 ## Essais
 
@@ -76,6 +80,7 @@ node essais/micro.js '#mWait' 0 lune jingle        # note par note ; 1 au lieu d
 node essais/avance.js jingle .5 2                  # pièce qui résonne : morceau, vitesse, durée de tenue
 node essais/lent.js lib:p29JUpsOSTE pedale 0       # jeu lent avec arrêts : morceau, cas, début, main (B, R ou L)
 node essais/continu.js elise '#mFollow' 1          # jeu sans s'arrêter : morceau, mode, vitesse
+node essais/enregistrement.js prise.m4a p29JUpsOSTE   # un vrai enregistrement dans la vraie détection, en 3 s
 node essais/clavier.js                             # trois modes sans micro, bilans, métronome
 node essais/maj.js                                 # mise à jour automatique, de HEAD à la copie de travail
 ```
