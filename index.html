@@ -489,9 +489,8 @@ function click(acc){
 
 /* ---------- micro (YIN sur signal sous-échantillonné) ---------- */
 let an=null,anF=null,micStream=null,micZero=null,raw=null,buf=null,spec=null,muteUntil=0;
-const det={},hits=dbg.hits=[]; // hits : dernières notes validées au micro, avec leurs mesures, pour comprendre une avance injustifiée
-function detReset(){Object.assign(det,{lastM:null,stab:0,peak:0,low:.0005,armed:true,m:null,cents:0,rms:0,floor:.0005,att:null,hist:[],hit:{},same:{},seen:{},since:-9,ons:-9,strike:0,t0:0,ahead:{l:[]},part:null,done:-9,done0:-9,at:-9,zero:0,resume:0})}
-detReset();
+const det={m:null,rms:0,floor:.0005},hits=dbg.hits=[]; // hits : dernières frappes entendues au micro et décision prise, pour comprendre une avance injustifiée
+function detReset(){Object.assign(det,{m:null,cents:0,rms:0,floor:.0005,str:strikes(),fol:null,groups:null,gkey:null,gles:null,from:null,zero:0,resume:0})}
 async function startMic(){
   const alive=micStream&&micStream.getAudioTracks().some(t=>t.readyState==='live');
   if(an&&alive&&ac&&an.context===ac){if(ac.state!=='running')await ac.resume().catch(()=>{});return true}
@@ -530,36 +529,111 @@ function yin(b,sr,thr=.18){
   }
   return null;
 }
-/* Écoute guidée par la partition : on cherche dans le spectre les notes attendues, une par une,
-   accords compris. YIN (une seule hauteur) ne sert plus qu'à nommer la note quand elle est fausse. */
-const LV=88;
-function specPeak(f,hz){ // sommet local proche de f : niveau en dB, ou null
-  const x=f/hz,w=Math.max(1,Math.ceil(x*.026));let k=Math.round(x);
-  if(k<3||k+w+2>=spec.length)return null;
-  let b=k;for(let i=k-w;i<=k+w;i++)if(spec[i]>spec[b])b=i;
-  if(spec[b]<spec[b-1]||spec[b]<spec[b+1])return null;
-  const a=spec[b-1],c=spec[b+1],den=a+c-2*spec[b],pos=b+(den?(a-c)/(2*den):0);
-  if(Math.abs(pos-x)>Math.max(.55,x*.024))return null;
-  return spec[b];
+/* ---------- écoute : séparer les notes du bruit, puis suivre la partition ----------
+   Chaque frappe est décrite par ce qu'elle AJOUTE au spectre (après moins avant) : les notes qui résonnent déjà s'annulent.
+   Cet ajout est expliqué par des gabarits de cordes (une série d'harmoniques par touche) et des gabarits de bruit (choc du marteau, mécanique).
+   On compare alors les groupes de notes de la partition entre eux : celui qui explique le mieux la frappe est celui qui est joué. */
+const TP_LO=24,TP_HI=100,TP_MAX=4450; // touches couvertes, et fréquence maximale analysée (Hz)
+let tpl=null;
+function templates(hz){
+  if(tpl&&tpl.hz===hz)return tpl;
+  const K=Math.min(1500,Math.round(TP_MAX/hz)),note={},noise=[];
+  const pack=w=>{let s=0;for(let i=0;i<K;i++){w[i]=i<2?0:w[i]**.7;s+=w[i]}let a=0,b=K;while(a<K&&w[a]<1e-5*s)a++;while(b>a&&w[b-1]<1e-5*s)b--;return {a,w:w.slice(a,b).map(v=>v/s)}};
+  for(let m=TP_LO;m<=TP_HI;m++){const f0=440*2**((m-69)/12);
+    note[m]=[0,1].map(v=>{const w=new Float64Array(K); // deux timbres par touche : fondamentale forte, ou deuxième harmonique plus forte
+      for(let h=1;h<=12;h++){
+        const x=f0*h*Math.sqrt(1+h*h*1.5e-4*2**((m-60)/18))/hz,s=.95+x*.0025;
+        const a=v?(m>84?(h===1?1:.3/h):h===1?(m<45?.12:.45):Math.exp(-(h-2)*(.3+Math.max(0,m-50)*.02))):Math.exp(-(h-1)*(.45+Math.max(0,m-45)*.03));
+        for(let i=Math.max(0,Math.floor(x-6*s));i<=Math.min(K-1,x+6*s);i++)w[i]+=a*Math.exp(-.5*((i-x)/s)**2);
+      }return pack(w)});
+  }
+  for(const [a,b] of [[20,120],[50,200],[100,400],[250,1000],[600,2500],[1500,5000]]){const w=new Float64Array(K);for(let i=1;i<K;i++)w[i]=Math.exp(-.5*((Math.log(i*hz)-Math.log(a*b)/2)/(Math.log(b/a)/3))**2);noise.push(pack(w))}
+  return tpl={hz,K,note,noise};
 }
-function noteLevel(m,hz){ // niveau (dB) des trois premiers harmoniques, présents ou non
-  const f=440*2**((m-69)/12);let s=0;
-  for(let h=1;h<=3;h++){const k=Math.round(f*h/hz);if(k+1<spec.length)s+=10**(Math.max(spec[k-1],spec[k],spec[k+1])/10)}
-  return 10*Math.log10(s+1e-15);
+// explique l'ajout D par les notes `ms` et le bruit ; g = part expliquée en plus de ce que le bruit seul explique, a[m] = part de chaque note
+function explain(D,ms,T,base){
+  const L=[],K=T.K;for(const m of ms)if(T.note[m])for(const w of T.note[m])L.push([m,w]);for(const w of T.noise)L.push([0,w]);
+  const A=L.map(()=>.1),R=new Float64Array(K),it=ms.length>12?15:22;
+  for(let q=0;;q++){R.fill(1e-6);for(let j=0;j<L.length;j++){const {a,w}=L[j][1],v=A[j];for(let i=0;i<w.length;i++)R[a+i]+=v*w[i]}
+    if(q===it)break;
+    for(let i=0;i<K;i++)R[i]=D[i]/R[i];
+    for(let j=0;j<L.length;j++){const {a,w}=L[j][1];let s=0;for(let i=0;i<w.length;i++)s+=w[i]*R[a+i];A[j]=Math.max(1e-9,A[j]*s)}}
+  let kl=0;for(let i=2;i<K;i++)kl+=D[i]>0?D[i]*Math.log(D[i]/R[i])-D[i]+R[i]:R[i];
+  const a={};L.forEach(([m],j)=>{if(m)a[m]=(a[m]||0)+A[j]});
+  return {kl,a,g:base?Math.max(0,1-kl/base):0};
 }
-function notePresent(m,hz,top,strict){
-  const f=440*2**((m-69)/12),floor=top-38,p=[1,2,3,4,5].map(h=>{const v=specPeak(f*h,hz);return v!==null&&v>floor?v:null});
-  const n=p.filter(v=>v!==null).length;
-  const near=v=>v!==null&&v>top-(strict||26);
-  if(m<50)return (near(p[0])||(near(p[1])&&near(p[2])))&&n>=3;
-  return near(p[0])&&n>=(m>=84?1:m>=72?2:3);
+// détecteur de frappes : reçoit un spectre (dB) par image, rend {t,D} quand une frappe vient d'avoir lieu
+function strikes(){
+  const H=[];let last=-9,floor=1;
+  return {push(t,spec,T,min=FW.flux){
+    const K=T.K,V=new Float32Array(K);let sum=0;for(let i=3;i<K;i++){V[i]=10**(Math.max(-140,spec[i])*.035);sum+=V[i]}
+    floor=sum<floor?floor*.7+sum*.3:floor*1.001;
+    const at=d=>{let b=null;for(const h of H)if(b===null||Math.abs(t-d-h.t)<Math.abs(t-d-b.t))b=h;return b};
+    const u=at(.067);let fl=0;if(u&&t-u.t>.03)for(let i=5;i<K;i++){const d=V[i]-u.V[i];if(d>0)fl+=d}
+    fl/=sum+floor*2;H.push({t,V,fl});while(t-H[0].t>.45)H.shift();
+    // sommet du flux il y a 0,06 s environ, le plus haut des 0,13 s autour
+    let p=null;for(const h of H)if(t-h.t<=.21&&(!p||h.fl>p.fl))p=h;
+    if(!p||p.fl<min||t-p.t<.06||p.t-last<.09)return null;
+    last=p.t;
+    const D=new Float64Array(K),av=[],bf=[];for(const h of H){if(h.t>p.t+.025&&h.t<=p.t+.07)av.push(h.V);if(h.t>=p.t-.15&&h.t<=p.t-.11)bf.push(h.V)}
+    if(!av.length)av.push(V);let s=0;
+    for(let i=3;i<K;i++){let x=0,y=0;for(const v of av)x+=v[i];for(const v of bf)y=Math.max(y,v[i]);x=x/av.length-y;if(x>0){D[i]=x;s+=x}}
+    if(!s)return null;for(let i=0;i<K;i++)D[i]/=s;
+    return {t:p.t-.09,D,fl:p.fl,s};
+  }};
 }
-function micTargets(){ // notes attendues maintenant
-  const L=S.lesson,out=[];
-  if(!P.playing||P.demo||(P.count&&P.pos<P.count.end))return out;
-  if(waits()){const g=groupStart();if(g!==null)L.notes.forEach((n,i)=>{if(active(n)&&open(i)&&Math.abs(n.b-g)<=CHORD_WIN)out.push(i)})}
-  else{const w=winBeats();L.notes.forEach((n,i)=>{if(active(n)&&open(i)&&Math.abs(n.b-P.pos)<w)out.push(i)})}
-  return out;
+const allKeys=[];for(let m=TP_LO;m<=TP_HI;m++)allKeys.push(m);
+/* Suivi : on garde une note pour chaque position possible (F). À chaque frappe, une position peut rester, avancer d'un groupe
+   ou en sauter ; l'affichage n'avance que lorsque la meilleure position est nettement devant. */
+const FW={gain:6,stay:.4,stayG:3,skip:.8,far:.45,back:.6,lead:.4,need:.02,flux:.25,jump:12,fast:1.7};
+function follower(groups){ // groups : [{b,m:[...]}] ; per = secondes par temps, à l'allure du joueur ; jump = saut maximal
+  let F=null,cur=0,tm=null,first=0; // F[k] : k = dernier groupe joué
+  const f={
+    reset(k,t0=-9){F=new Map([[k-1,0]]);tm=new Map([[k-1,t0]]);first=k;cur=k-1;return f},
+    get cur(){return cur},
+    hit(e,T,per,jump){
+      const N=explain(e.D,[],T).kl,fr=explain(e.D,allKeys,T,N),memo={};
+      const ex=(a,k)=>memo[a+':'+k]??=(()=>{const ms=[...new Set(groups.slice(a,k+1).flatMap(g=>g.m))];const r=explain(e.D,ms,T,N);r.cov=ms.filter(m=>r.a[m]>FW.need).length/ms.length;return r})();
+      const emit=r=>FW.gain*(r.g-Math.max(.3,fr.g))-(1-r.cov)*1.2;
+      const G=new Map(),put=(k,v,how,at,a)=>{if(!G.has(k)||G.get(k)[0]<v)G.set(k,[v,how,at,a])};
+      for(const [k,v] of F){const t0=tm.get(k)??-9,el=e.t-t0;
+        // rester : fausse note, bruit, ou reprise du même groupe
+        put(k,v-FW.stay-FW.stayG*fr.g,'stay',t0);if(k>=0&&groups[k])put(k,v+Math.min(-.15,emit(ex(k,k))-FW.back),'again',e.t);
+        for(let j=1;j<=jump&&groups[k+j];j++){
+          const gap=(groups[k+j].b-groups[Math.max(k,first)].b)*per; 
+          if(j>1&&gap>el*FW.fast+.3)break; // jamais plus loin que ce que le temps écoulé permet
+          put(k+j,v+emit(ex(k+j,k+j))-(j>1?FW.skip+(j-2)*FW.far:0),'play',e.t);
+          // notes très rapprochées, prises dans la même frappe : chacune doit s'y entendre
+          for(let a=Math.max(1,j-3);a<j;a++)if((groups[k+j].b-groups[k+a].b)*per<.45){
+            const x=ex(k+a,k+j);if(groups.slice(k+a,k+j+1).every(g=>g.m.some(m=>x.a[m]>FW.need*2)))put(k+j,v+emit(x)-(a>1?FW.skip+(a-2)*FW.far:0)-.1,'span',e.t,k+a);
+          }
+        }
+      }
+      const mx=Math.max(...[...G.values()].map(x=>x[0]));F=new Map();for(const [k,x] of G)if(x[0]>mx-5)F.set(k,x[0]-mx);
+      tm=new Map([...G].map(([k,x])=>[k,x[2]]));
+      const top=[...F].sort((a,b)=>b[1]-a[1])[0][0];
+      if(top>cur&&(top===cur+1||(F.get(cur)??-9)<-FW.lead))cur=top;
+      return {best:cur,how:G.get(cur)?.[1]||'stay',a:G.get(cur)?.[3],fr,N,ex};
+    }};
+  return f;
+}
+
+/* Groupes de la partition que le joueur doit frapper, dans l'ordre (mains choisies, boucle comprise). */
+function micGroups(){
+  const L=S.lesson,end=S.loop&&S.B!==null?S.B:1e9,key=[L.id,L.notes.length,S.hands,end].join();
+  if(det.gkey===key&&det.gles===L)return det.groups;
+  const G=[];L.notes.forEach((n,i)=>{if(!active(n)||n.b>=end)return;const l=G[G.length-1];if(l&&n.b-l.b<=CHORD_WIN){l.i.push(i);l.m.push(n.m)}else G.push({b:n.b,i:[i],m:[n.m]})});
+  det.gkey=key;det.gles=L;det.fol=null;return det.groups=G;
+}
+// notes d'un groupe entendues dans la frappe ; les autres sont passées si l'accord est assez complet
+function playGroup(g,a,t){
+  const L=S.lesson;
+  for(const i of g.i)if(open(i)&&(a[L.notes[i].m]||0)>FW.need)noteOn(L.notes[i].m,t,'mic',i);
+  const rest=g.i.filter(open);if(!rest.length)return true;
+  // dans un accord de trois notes ou plus, les harmoniques en cachent parfois une ; mais chaque main attendue doit avoir été entendue
+  const heard=h=>g.i.some(i=>L.notes[i].h===h&&P.res[i].ok);
+  if(rest.length>Math.floor(g.i.length/3)||rest.some(i=>!heard(L.notes[i].h)))return false;
+  rest.forEach(i=>{P.res[i].ok=true;P.res[i].unv=true});if(waits())groupDone(g.b,t);return true;
 }
 function listenFrame(){
   if(!an||!ac)return;
@@ -569,127 +643,44 @@ function listenFrame(){
   let s=0;for(let i=0;i<buf.length;i++){const v=(raw[2*i]+raw[2*i+1])/2;buf[i]=v;s+=v*v}
   const rms=Math.sqrt(s/buf.length);det.rms=rms;
   if(rms>0)det.zero=0;else if(!det.zero)det.zero=t;else if(t-det.zero>2){det.zero=1e12;setStatus('Le micro est ouvert mais ne reçoit aucun son. Vérifiez le micro choisi dans les réglages du navigateur ou de l\'appareil.')}
-  // bruit de fond : descend vite, remonte lentement ; les seuils s'y adaptent au lieu d'exiger un volume fixe
-  det.floor=rms<det.floor?det.floor*.8+rms*.2:Math.min(.004,det.floor*1.0015+1e-8);
-  const gate=Math.max(.0006,det.floor*2.5);
-  let m=null;
-  if(rms>gate){const f=yin(buf,ac.sampleRate/2);if(f){const mf=69+12*Math.log2(f/440);m=Math.round(mf);det.cents=Math.round((mf-m)*100)}}
-  if(m!==det.lastM)det.since=t;
-  det.stab=(m!==null&&m===det.lastM)?det.stab+1:0;det.lastM=m;det.m=m;
+  det.floor=rms<det.floor?det.floor*.8+rms*.2:Math.min(.004,det.floor*1.0015+1e-8); // bruit de fond
+  // hauteur affichée hors lecture (accordeur) ; elle ne sert pas à valider
+  det.m=null;if(!P.playing&&rms>Math.max(.0006,det.floor*2.5)){const f=yin(buf,ac.sampleRate/2);if(f){const mf=69+12*Math.log2(f/440);det.m=Math.round(mf);det.cents=Math.round((mf-det.m)*100)}}
   anF.getFloatFrequencyData(spec);
-  const hz=ac.sampleRate/anF.fftSize;let top=-200;for(let i=3;i<spec.length;i++)if(spec[i]>top)top=spec[i];
-  const lv=new Float32Array(LV);for(let i=0;i<LV;i++)lv[i]=noteLevel(21+i,hz);
-  const rise=(q,fresh)=>{ // montée du niveau depuis le creux des 450 dernières ms (et depuis la dernière validation de cette touche)
-    const from=fresh?det.at-.1:Math.max(det.done+.02,det.at+.16,(det.hit[q]??-9)+.2);let lo=null;
-    for(const h of det.hist)if(h.t>from&&(lo===null||h.lv[q-21]<lo))lo=h.lv[q-21];
-    if(lo===null)return -99;
-    return lv[q-21]-lo;
-  };
-  // une touche déjà validée résonne et ondule : la rejouer exige une nouvelle attaque nette
-  const again=q=>{const h=det.same[q]??-9;return t-h<4&&!(det.ons>h+.12)};
-  // force de la dernière frappe, oubliée en deux secondes environ : bien en dessous, il ne reste que la résonance
-  det.strike=Math.max(rms,det.strike*Math.exp(-Math.min(.1,t-det.t0)*.35));det.t0=t;
-  if(t>muteUntil&&P.playing&&!P.demo){
-    // avec la pédale le volume ne redescend jamais assez pour réarmer : une hausse brusque en 0,12 s compte aussi
-    const dip=Math.min(...det.hist.filter(h=>t-h.t<.12).map(h=>h.rms)),jump=t-det.ons>.25&&rms>dip*1.35&&rms>.25*det.strike;
-    const ons=(det.armed&&rms>Math.max(det.low*1.45,gate*1.3))||(jump&&rms>gate*1.3);
-    if(ons){det.ons=t;det.att={t:t-.05,p:{},done:false};det.armed=false;det.peak=det.low=rms}
-    const L=S.lesson,before=det.hist.find(h=>t-h.t<.07),tail=rms<.45*Math.max(rms,...det.hist.map(h=>h.rms))&&!!before&&rms<before.rms*.85||rms<.18*det.strike,fading=rms<.92*(det.hist.find(h=>t-h.t<.11)?.rms??0), // le son s'éteint : ce qu'on entend est une résonance, pas une frappe
-      tg=rms>gate?micTargets():[],solo=tg.length===1,known=new Set(tg.map(i=>L.notes[i].m));
-    for(const q in det.hit)if(t-det.hit[q]<.35)known.add(+q);
-    // hauteur nette apparue depuis la dernière note validée : preuve suffisante, même si une basse tenue la couvre en partie
-    const clear=!tail&&m!==null&&det.stab>=3&&t-det.since>=.045&&det.since>det.done+.01&&!again(m)&&notePresent(m,hz,top)?m:null; // la même touche exige une nouvelle attaque
-    if(!tail)for(const i of tg){
-      if(!open(i))continue;
-      const e=L.notes[i].m,alts=S.loose?[e,e+12,e-12]:[e];
-      const q=alts.find(q=>{
-        if(q===clear&&!again(e)&&(t-(det.same[q]??-9)>6||rise(q)>=6))return true; // une basse tenue qui ressort n'est pas une frappe
-        if((again(e)||again(q))&&(fading||rise(q)<8))return false;
-        if(q<21||q>108||rise(q,det.part&&Math.abs(det.part.b-L.notes[i].b)<=CHORD_WIN&&t-det.part.t<.3)<6||!notePresent(q,hz,top,!solo&&q!==e?14:0))return false;
-        // la hauteur doit être stable, sauf si YIN n'y arrive pas (plusieurs notes à la fois)
-        if(solo&&!(m!==null&&det.stab>=1)&&!(det.att&&t-det.att.t>.17))return false;
-        // une autre note vient d'être frappée plus bas : ses harmoniques ne comptent pas pour la note attendue
-        for(const d of [12,19,24,28,31]){const y=q-d;
-          if(y<21||(S.loose&&d%12===0)||known.has(y)||rise(y)<5||lv[y-21]<lv[q-21]-8||!notePresent(y,hz,top))continue;
-          return false}
-        return true;
-      });
-      // l'attaque d'une corde fait du bruit partout : la note doit tenir quelques images avant d'être crue
-      // sans attaque récente, une petite remontée n'est qu'un battement entre cordes qui résonnent (pédale surtout)
-      if(q!==undefined&&t-det.ons>.4&&(q!==clear||(rise(q)>-50&&rise(q)<8))){delete det.seen[i];continue}
-      if(q===undefined){delete det.seen[i];continue}
-      if(det.seen[i]?.q!==q)det.seen[i]={q,t};
-      if(t-det.seen[i].t<.035||(det.att&&t-det.att.t<.13))continue;
-      const at=det.att&&t-det.att.t<.4?det.att.t:t-.08;
-      const up=rise(q);for(const d of [-24,-12,0,12,24])det.hit[q+d]=t; // ses octaves résonnent aussi : elles ne valent pas une nouvelle frappe
-      if(det.att)det.att.done=true;det.okT=t;
-      hits.push({t:+t.toFixed(2),b:L.notes[i].b,e,q,clear:q===clear,ons:+(t-det.ons).toFixed(2),up:+up.toFixed(0),rms:+rms.toFixed(4),strike:+det.strike.toFixed(4),yin:m,again:again(e)||again(q),same:+(t-(det.same[q]??-9)).toFixed(2)});if(hits.length>200)hits.shift();
-      det.same[q]=det.same[e]=t;
-      const b=L.notes[i].b;
-      if(!det.part||Math.abs(det.part.b-b)>CHORD_WIN)det.part={b,t,n:0};
-      det.part.n++;det.at=at;
-      noteOn(q,at,'mic',i);
+  const T=templates(ac.sampleRate/anF.fftSize),e=det.str.push(t,spec,T);
+  if(!e||!P.playing||P.demo||e.t<muteUntil||(P.count&&P.pos<P.count.end))return;
+  const G=micGroups();if(!G.length)return;
+  const bps=bpmE()/60,log=o=>{hits.push({t:+t.toFixed(2),flux:+e.fl.toFixed(2),...o});if(hits.length>200)hits.shift()};
+  let r,cur=null,rest=false;
+  if(waits()){
+    const g0=groupStart(),k0=G.findIndex(g=>g0!==null&&Math.abs(g.b-g0)<=CHORD_WIN);if(k0<0)return;
+    if(!det.fol||(det.fol.cur!==k0&&det.fol.cur!==k0-1))det.fol=follower(G).reset(k0,det.from??e.t-9);
+    const was=det.fol.cur;
+    r=det.fol.hit(e,T,1/(bps*(S.mode==='follow'?Math.max(.35,Math.min(1,P.v)):1)),S.mode==='follow'?FW.jump:2);
+    rest=r.how==='stay';cur=r.best;
+    if(cur>was||(cur===k0&&!rest)){
+      const first=Math.max(r.how==='span'?r.a:cur,k0);
+      if(G[first].b>g0+CHORD_WIN)skipBefore(G[first].b);
+      const x=r.ex(first,cur);
+      for(let k=first;k<=cur;k++)if(!playGroup(G[k],x.a,e.t)&&k<cur)skipBefore(G[k+1].b);
     }
-    // mode Suivi : on joue sans s'arrêter et une note a été mal captée. Si la suivante tombe au bon moment, on continue
-    if(S.mode==='follow'&&P.lastG&&tg.length&&!tail&&(clear!==null||(det.att&&!det.att.done&&t-det.att.t>.16))&&!tg.some(i=>(L.notes[i].m-clear)%12===0&&clear!==null)&&(!det.att||t-det.att.t>.13)){
-      const from=det.att?det.att.t:t-det.since<.3?det.since:clear!==null&&rise(clear)>=6?t-.12:-9,el=from-P.lastG.t,nom=bpmE()/60,slow=nom*Math.min(P.v,.8),fast=nom*Math.max(P.v,1),hot=i=>{const q=L.notes[i].m;return q===clear||(rise(q)>=6&&notePresent(q,hz,top))};
-      // une seule note en avance peut être une résonance : on ne saute qu'à la deuxième entendue dans l'ordre et au bon écart
-      if(det.ahead.base!==P.lastG.b)det.ahead={base:P.lastG.b,l:[]};
-      let best=null;const seen=det.ahead.l=det.ahead.l.filter(p=>t-p.t<3);
-      if(from>0)nextGroups(16).slice(1).forEach(g=>{
-        if(g.b-P.lastG.b>el*fast*1.3+.2)return; // jamais plus loin que ce que le temps écoulé permet
-        const n=g.i.filter(hot).length;if(n<Math.min(2,g.i.length)||n<g.i.length*.6||(g.i.length===1&&L.notes[g.i[0]].m!==clear))return;
-        for(const p of seen){
-          if(g.b<=p.b+CHORD_WIN||from<p.from+.08)continue;
-          const v=(g.b-p.b)/(from-p.from),ratio=v<slow?Math.log(slow/v):v>fast?Math.log(v/fast):0; // allure entre les deux notes, comparée à celle du morceau
-          if(ratio<.35&&(!best||ratio<best.ratio))best={g,ratio};
-        }
-        if(!seen.some(p=>p.b===g.b&&from<p.from+.08))seen.push({b:g.b,from,t});
-      });
-      if(best){const {g}=best,ok=g.i.filter(hot);
-        skipBefore(g.b);det.at=from;det.part={b:g.b,t,n:ok.length};if(det.att)det.att.done=true;det.okT=t;
-        for(const i of ok){det.same[L.notes[i].m]=t;for(const d of [-24,-12,0,12,24])det.hit[L.notes[i].m+d]=t}
-        for(const i of ok)noteOn(L.notes[i].m,from,'mic',i);
-      }
-    }
-    // accord en partie entendu
-    if(det.part){
-      const pt=det.part,grp=L.notes.map((n,i)=>i).filter(i=>active(L.notes[i])&&Math.abs(L.notes[i].b-pt.b)<=CHORD_WIN),rest=grp.filter(open);
-      const skip=()=>{rest.forEach(i=>{P.res[i].ok=true;P.res[i].unv=true});groupDone(pt.b,t);det.part=null};
-      if(!rest.length)det.part=null;
-      else if(pt.n<rest.length);
-      else if(!waits()){if(t-pt.t>.35)skip()}
-      // Attente et Suivi : on attend les notes manquantes. On ne passe que si le pianiste rejoue l'accord ou joue la suite
-      else if(det.ons>pt.t+.25&&t-det.ons>.13&&t-det.ons<.5&&!tail){
-        const nx=nextGroups(2)[1],go=nx&&nx.i.filter(i=>{const q=L.notes[i].m;return !known.has(q)&&(q===clear||(rise(q)>=12&&notePresent(q,hz,top)))});
-        if(go&&go.length>=Math.ceil(nx.i.length/2)){
-          skip();det.at=det.ons-.05;det.part={b:nx.b,t,n:go.length};det.okT=t;if(det.att)det.att.done=true;
-          for(const i of go){const q=L.notes[i].m;det.same[q]=t;for(const d of [-24,-12,0,12,24])det.hit[q+d]=t}
-          for(const i of go)noteOn(L.notes[i].m,det.at,'mic',i);
-        }else if(t-det.ons>.3&&grp.some(i=>P.res[i].ok&&rise(L.notes[i].m)>=8)){skip();if(det.att)det.att.done=true}
-      }
-    }
-    // note fausse : hauteur stable, aucune note attendue reconnue 0,26 s après l'attaque
-    if(!det.att&&!tail&&m!==null&&det.stab>=3&&m!==det.named&&t-(det.okT??-9)>.3&&m>=21&&m<=108&&rise(m)>8&&notePresent(m,hz,top))det.att={t:t-.08,p:{},done:false};
-    const a=det.att;
-    if(a){
-      if(m!==null&&det.stab>=1&&m>=21&&m<=108&&notePresent(m,hz,top,20))a.p[m]=(a.p[m]||0)+1;
-      if(t-a.t>.31){
-        const [best]=Object.entries(a.p).sort((x,y)=>y[1]-x[1]);det.att=null;
-        if(best&&best[1]>=3&&!a.done){
-          const w=+best[0],mine=(appTones[w]||-9)>t-1||(appTones[w+12]||-9)>t-1||(appTones[w-12]||-9)>t-1;
-          det.named=w;
-          const near=(t-(det.hit[w]??-9)<2.5&&det.ons<det.hit[w]+.2)||tg.some(i=>(L.notes[i].m-w)%12===0)||L.notes.some((n,i)=>P.res[i].ok&&Math.abs(n.b-P.pos)<1.5&&(n.m-w)%12===0&&t-(det.hit[n.m]??-9)<.8);
-          if(!mine&&!near&&!(w===det.bad?.w&&t-det.bad.t<1)){det.bad={w,t};noteOn(w,a.t,'mic')}
-        }else if(best)det.named=+best[0];
-      }
-    }
+  }else{
+    // Tempo : parmi les groupes attendus en ce moment, celui (ou les deux ou trois voisins) qui explique le mieux la frappe
+    const p=P.pos-(t-e.t)*bps,w=winBeats(),C=G.filter(g=>Math.abs(g.b-p)<w&&g.i.some(open)),N=explain(e.D,[],T).kl,fr=explain(e.D,allKeys,T,N);let best=null;
+    for(let i=0;i<C.length;i++)for(let j=i;j<Math.min(C.length,i+3);j++){const x=explain(e.D,[...new Set(C.slice(i,j+1).flatMap(g=>g.m))],T,N),v=x.g-.04*(j-i)-.05*Math.min(...C.slice(i,j+1).map(g=>Math.abs(g.b-p)))/w;if(!best||v>best.v)best={v,x,l:C.slice(i,j+1)}}
+    if(best&&best.x.g>.1&&best.x.g>fr.g*.35)for(const g of best.l){playGroup(g,best.x.a,e.t);const o=g.i.filter(open);if(o.length&&o.length<=g.i.length/2)o.forEach(i=>{P.res[i].ok=true;P.res[i].unv=true})}
+    else rest=true;
+    r={N,fr};
   }
-  det.hist.push({t,lv,rms});while(det.hist.length&&t-det.hist[0].t>.45)det.hist.shift();
-  det.peak=Math.max(det.peak*.985,rms);
-  // le creux se mesure à partir du réarmement : garder le tout début de l'attaque ferait voir une frappe dans chaque note qui s'éteint
-  if(det.armed)det.low=Math.min(det.low,rms);else if(rms<det.peak*.65){det.armed=true;det.low=rms}
-  if(rms<gate){det.named=null;det.armed=true;det.low=rms}
+  // frappe que la partition n'explique pas : quelle touche ? Une note doit l'expliquer nettement à elle seule
+  let bad=null;
+  if(rest&&r.fr.g>.3){
+    const top=Object.entries(r.fr.a).map(([m,v])=>[+m,v]).sort((x,y)=>y[1]-x[1]).slice(0,4).map(([m])=>({m,g:explain(e.D,[m],T,r.N).g})).sort((x,y)=>y.g-x.g)[0];
+    const near=waits()?[det.fol.cur,det.fol.cur+1,det.fol.cur+2]:G.map((g,k)=>k).filter(k=>Math.abs(G[k].b-P.pos)<1.5);
+    if(top.g>.2&&top.g>r.fr.g*.4&&!near.some(k=>G[k]&&G[k].m.some(m=>[0,12,19,24,28,31].includes(Math.abs(m-top.m)))))bad=top.m;
+    if(bad!==null)noteOn(bad,e.t,'mic');
+  }
+  log({k:cur,b:cur!==null&&G[cur]?G[cur].b:null,how:r.how,g:cur!==null&&cur>=0?+r.ex(cur,cur).g.toFixed(2):null,free:+r.fr.g.toFixed(2),bad});
 }
 
 /* ---------- piano USB (Web MIDI) ---------- */
@@ -711,7 +702,7 @@ const waits=()=>S.mode!=='tempo';
 const open=i=>!P.res[i].ok&&!P.res[i].miss;
 const winBeats=()=>{const bps=bpmE()/60;return Math.min(.35,.6/bps)*bps};
 const fresh=()=>({ok:false,wrong:[],off:null,miss:false,hold:null,auto:false,unv:false});
-function resetFrom(b){S.lesson.notes.forEach((n,i)=>{if(n.b>=b-1e-6)P.res[i]=fresh()});P.done=false;P.hold=null;P.extra=0;P.err=null;P.errs=P.errs.filter(e=>e.b<b-1e-6);P.lastG=null;P.glide=null;P.heard=null;det.part=null;det.att=null;det.seen={}}
+function resetFrom(b){S.lesson.notes.forEach((n,i)=>{if(n.b>=b-1e-6)P.res[i]=fresh()});P.done=false;P.hold=null;P.extra=0;P.err=null;P.errs=P.errs.filter(e=>e.b<b-1e-6);P.lastG=null;P.glide=null;P.heard=null;det.fol=null}
 function seek(b,quiet){
   stopAllTones();
   const L=S.lesson;P.pos=Math.max(0,Math.min(L.beats,b));P.from=P.pos;P.count=null;resetFrom(P.pos);
@@ -732,7 +723,7 @@ function setPlaying(on){
   P.playing=on;
   if(!on){stopAllTones();muteUntil=Math.min(muteUntil,now()+.35)}
   syncWakeLock();if(on)hideOv();$('#play').textContent=on?(phone?'❚❚':'❚❚ Pause'):(phone?'▶':'▶ Lecture');
-  if(on){actx();watchSound();P.last=now();P.lastG=null;
+  if(on){actx();watchSound();P.last=now();P.lastG=null;det.fol=null;det.from=now();
     if(P.done||P.pos>=S.lesson.beats-1e-6)seek(0,true);
     if(S.mode==='tempo'&&!P.demo){const n=Math.max(2,Math.round(S.lesson.meas*(S.lesson.grid?1:2))),per=S.lesson.per||1;P.count={end:P.pos,beats:n,per};P.pos-=n*per}
     if(!P.demo)muteUntil=Math.min(muteUntil,now()+.2);
@@ -756,7 +747,7 @@ function groupStart(){
 function groupDone(b,t){
   const L=S.lesson,bps=bpmE()/60;
   L.notes.forEach((n,i)=>{if(active(n)&&Math.abs(n.b-b)<=CHORD_WIN&&P.res[i].ok&&P.res[i].hold===null)P.res[i].hold=P.hold===null?0:t-P.hold});
-  P.hold=null;P.err=null;det.done0=det.done;det.done=now();
+  P.hold=null;P.err=null;
   if(!waits())return;
   if(b>P.pos)P.glide=Math.max(P.glide??0,b);
   if(P.lastG&&b>P.lastG.b+.05&&t>P.lastG.t+.03){const v=(b-P.lastG.b)/(t-P.lastG.t)/bps;if(v>.25)P.v=Math.max(.35,Math.min(1.1,P.v*.55+Math.min(1.5,v)*.45))}
@@ -804,7 +795,7 @@ function noteOn(m,t,src,want){
     if(hit===undefined&&want!==undefined)return;
     // mode Suivi : après une erreur, si le pianiste a continué, on le rejoint : note du groupe suivant,
     // ou deux notes de suite reconnues un peu plus loin
-    if(hit===undefined&&S.mode==='follow'&&g!==null){
+    if(hit===undefined&&S.mode==='follow'&&g!==null&&src!=='mic'){ // au micro, c'est follower qui s'en charge
       const gs=nextGroups(5),has=(k,q)=>gs[k]?gs[k].i.find(i=>L.notes[i].m===q):undefined;
       let k=0;
       if(P.heard&&P.heard.m!==m&&t-P.heard.t<2.5)for(let j=2;j<gs.length&&!k;j++)if(has(j-1,P.heard.m)!==undefined&&has(j,m)!==undefined)k=j;
