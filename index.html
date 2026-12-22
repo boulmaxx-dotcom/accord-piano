@@ -461,22 +461,31 @@ function click(acc){
 }
 
 /* ---------- micro (YIN sur signal sous-échantillonné) ---------- */
-let an=null,raw=null,buf=null,muteUntil=0;
-const det={lastM:null,stab:0,cur:null,peak:0,low:1,armed:true,m:null,cents:0};
+let an=null,micStream=null,micZero=null,raw=null,buf=null,muteUntil=0;
+const det={lastM:null,stab:0,cur:null,peak:0,low:1,armed:true,m:null,cents:0,rms:0};
 async function startMic(){
-  if(an)return true;
+  const alive=micStream&&micStream.getAudioTracks().some(t=>t.readyState==='live');
+  if(an&&alive&&ac&&an.context===ac){if(ac.state!=='running')await ac.resume().catch(()=>{});return true}
   if(!navigator.mediaDevices?.getUserMedia)return false;
   try{
     setAudioSession('play-and-record');
     const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    const c=actx();await c.resume();
-    an=c.createAnalyser();an.fftSize=4096;c.createMediaStreamSource(st).connect(an);
-    raw=new Float32Array(an.fftSize);buf=new Float32Array(an.fftSize/2);return true;
+    const c=actx();if(c.state!=='running')await c.resume();
+    micStream=st;
+    an=c.createAnalyser();an.fftSize=4096;
+    const src=c.createMediaStreamSource(st);
+    src.connect(an);
+    /* Safari/WebKit : un AnalyserNode non relié à destination peut rester figé à zéro ; un GainNode à 0 garantit le flux sans larsen */
+    micZero=c.createGain();micZero.gain.value=0;
+    an.connect(micZero).connect(c.destination);
+    raw=new Float32Array(an.fftSize);buf=new Float32Array(an.fftSize/2);
+    muteUntil=0;det.cur=null;det.pend=null;det.armed=true;det.low=.005;det.peak=0;
+    return true;
   }catch(e){setAudioSession('playback');return false}
 }
-function yin(b,sr,thr=.15){
+function yin(b,sr,thr=.18){
   const half=b.length>>1,d=new Float32Array(half);
-  const minT=Math.max(2,Math.floor(sr/1500)),maxT=Math.min(half-2,Math.floor(sr/60));
+  const minT=Math.max(2,Math.floor(sr/2600)),maxT=Math.min(half-2,Math.floor(sr/45));
   for(let t=1;t<=maxT;t++){let s=0;for(let i=0;i<half;i++){const x=b[i]-b[i+t];s+=x*x}d[t]=s}
   let run=0;d[0]=1;
   for(let t=1;t<=maxT;t++){run+=d[t];d[t]=run?d[t]*t/run:1}
@@ -490,28 +499,30 @@ function yin(b,sr,thr=.15){
   return null;
 }
 function listenFrame(){
-  if(!an)return;
+  if(!an||!ac)return;
+  if(ac.state!=='running')return;
   an.getFloatTimeDomainData(raw);
   let s=0;for(let i=0;i<buf.length;i++){const v=(raw[2*i]+raw[2*i+1])/2;buf[i]=v;s+=v*v}
   const rms=Math.sqrt(s/buf.length),t=now();
+  det.rms=rms;
   let m=null;
-  if(rms>.008){const f=yin(buf,ac.sampleRate/2);if(f){const mf=69+12*Math.log2(f/440);m=Math.round(mf);det.cents=Math.round((mf-m)*100)}}
+  if(rms>.0035){const f=yin(buf,ac.sampleRate/2);if(f){const mf=69+12*Math.log2(f/440);m=Math.round(mf);det.cents=Math.round((mf-m)*100)}}
   det.stab=(m!==null&&m===det.lastM)?det.stab+1:0;det.lastM=m;det.m=m;
   if(t>muteUntil){
     // une frappe = remontée nette du volume après l'extinction de la note précédente, quelle que soit la hauteur
-    if(!det.pend&&det.armed&&rms>Math.max(det.low*1.6,.012)){det.pend={t:t-.07,f:0};det.armed=false;det.peak=det.low=rms}
-    if(det.pend){ // on attend que la fenêtre d'analyse ne contienne plus la note précédente et que la hauteur soit stable (250 ms au plus)
+    if(!det.pend&&det.armed&&rms>Math.max(det.low*1.45,.0055)){det.pend={t:t-.06,f:0};det.armed=false;det.peak=det.low=rms}
+    if(det.pend){ // on attend que la fenêtre d'analyse stabilise la hauteur (250 ms au plus)
       det.pend.f++;
-      if(det.pend.f>=3&&m!==null&&det.stab>=2){det.cur=m;noteOn(m,det.pend.t,'mic');det.pend=null}
+      if(det.pend.f>=2&&m!==null&&det.stab>=2){det.cur=m;noteOn(m,det.pend.t,'mic');det.pend=null}
       else if(det.pend.f>15)det.pend=null;
-    }else if(m!==null&&det.stab>=2){ // changement de note lié, sans remontée de volume
-      const octJump=det.cur!==null&&m!==det.cur&&Math.abs(m-det.cur)%12===0;
-      if(m!==det.cur&&!octJump){det.cur=m;noteOn(m,t-.07,'mic')}
+    }else if(m!==null&&det.stab>=2){ // changement de note lié, sans grosse remontée de volume
+      const octJump=det.cur!==null&&m!==det.cur&&Math.abs(m-det.cur)%12===0&&rms<det.peak*.85;
+      if(m!==det.cur&&!octJump){det.cur=m;noteOn(m,t-.06,'mic')}
     }
   }
-  det.peak=Math.max(det.peak,rms);
-  if(rms<det.peak*.55){det.armed=true;det.low=Math.min(det.low,rms)}
-  if(rms<.006){det.cur=null;det.armed=true;det.low=rms}
+  det.peak=Math.max(det.peak*.985,rms);
+  if(rms<det.peak*.65){det.armed=true;det.low=Math.min(det.low,rms)}
+  if(rms<.003){det.cur=null;det.armed=true;det.low=rms}
 }
 
 /* ---------- piano USB (Web MIDI) ---------- */
@@ -535,16 +546,20 @@ function seek(b,quiet){
 }
 function boundaries(){const L=S.lesson;if(L._bs)return L._bs;const out=[0];for(let b=L.m0||L.meas;b<L.beats-1e-6;b+=L.meas)out.push(b);return L._bs=out}
 function measAt(b){const bs=boundaries();let k=0;for(let i=0;i<bs.length;i++){if(bs[i]<=b+1e-6)k=i;else break}return k}
+const CHORD_WIN=.08;
 function setPlaying(on){
-  P.playing=on;if(!on)stopAllTones();syncWakeLock();if(on)hideOv();$('#play').textContent=on?(phone?'❚❚':'❚❚ Pause'):(phone?'▶':'▶ Lecture');
+  P.playing=on;
+  if(!on){stopAllTones();muteUntil=Math.min(muteUntil,now()+.35)}
+  syncWakeLock();if(on)hideOv();$('#play').textContent=on?(phone?'❚❚':'❚❚ Pause'):(phone?'▶':'▶ Lecture');
   if(on){actx();P.last=now();
     if(P.done||P.pos>=S.lesson.beats-1e-6)seek(0,true);
     if(S.mode==='tempo'&&!P.demo){P.count={end:P.pos,beats:Math.max(2,Math.round(S.lesson.meas*2))};P.pos-=P.count.beats}
+    if(!P.demo)muteUntil=Math.min(muteUntil,now()+.2);
     setStatus(P.demo?'Écoute du modèle.':S.mode==='wait'?'Jouez les notes quand elles touchent la bande rouge : le morceau attend.':'Décompte, puis jouez en rythme.');
   }
 }
 function groupStart(){
-  let g=null;S.lesson.notes.forEach((n,i)=>{const r=P.res[i];if(active(n)&&!r.ok&&n.b>=P.pos-1e-6&&(g===null||n.b<g))g=n.b});return g;
+  let g=null;S.lesson.notes.forEach((n,i)=>{const r=P.res[i];if(active(n)&&!r.ok&&n.b>=P.pos-CHORD_WIN&&(g===null||n.b<g))g=n.b});return g;
 }
 function update(){
   const t=now(),dt=Math.min(.1,t-P.last);P.last=t;
@@ -566,7 +581,7 @@ function update(){
     if(n.b>=P.pos-1e-9&&n.b<np&&!r.auto&&(P.demo||(!active(n)&&S.accomp))){r.auto=true;tone(n.m,0,(n.sd||n.d)/bps,active(n)?.72:.45,n.v||82);flash[n.m]={t,c:HC[n.h]}}});
   if(S.loop&&S.A!==null&&S.B!==null&&np>=S.B){np=S.A;resetFrom(S.A)}
   P.pos=np;
-  if(np>=L.beats+.25){P.pos=L.beats;setPlaying(false);if(P.demo){stopDemo()}else finish()}
+  if(np>=L.beats+.25){P.pos=L.beats;setPlaying(false);if(P.demo){stopDemo(true)}else finish()}
 }
 const flash={};
 function noteOn(m,t,src){
@@ -577,14 +592,14 @@ function noteOn(m,t,src){
     const L=S.lesson,bps=bpmE()/60,winB=Math.min(.35,.6/bps)*bps;
     const lag=(now()-t)*bps,p=P.pos-lag;
     const isRepeat=m===P.lastOkM&&t-P.lastOkT<1.2;
-    let cand=[];
-    if(S.mode==='wait'){const g=groupStart();if(g!==null)L.notes.forEach((n,i)=>{if(active(n)&&!P.res[i].ok&&Math.abs(n.b-g)<1e-6)cand.push(i)})}
+    let cand=[],g=null;
+    if(S.mode==='wait'){g=groupStart();if(g!==null)L.notes.forEach((n,i)=>{if(active(n)&&!P.res[i].ok&&Math.abs(n.b-g)<=CHORD_WIN)cand.push(i)})}
     else L.notes.forEach((n,i)=>{const r=P.res[i];if(active(n)&&!r.ok&&!r.miss&&Math.abs(n.b-p)<winB)cand.push(i)});
     const hit=cand.filter(i=>m===L.notes[i].m||(S.loose&&((m-L.notes[i].m)%12+12)%12===0)).sort((a,b)=>Math.abs(L.notes[a].b-p)-Math.abs(L.notes[b].b-p))[0];
     if(hit!==undefined){
-      const n=L.notes[hit],r=P.res[hit];if(S.mode==='wait'&&n.b>P.pos){P.pos=n.b;if(P.hold===null)P.hold=t}r.ok=true;r.off=S.mode==='tempo'?(p-n.b)/bps:null;col=HC[n.h];P.lastOkM=m;P.lastOkT=t;
+      const n=L.notes[hit],r=P.res[hit];if(S.mode==='wait'&&g!==null&&g>P.pos){P.pos=g;if(P.hold===null)P.hold=t}r.ok=true;r.off=S.mode==='tempo'?(p-n.b)/bps:null;col=HC[n.h];P.lastOkM=m;P.lastOkT=t;
       if(src==='mic'&&S.mode==='wait')cand.forEach(i=>{if(!P.res[i].ok){P.res[i].ok=true;P.res[i].unv=true}});
-      if(S.mode==='wait'&&cand.every(i=>P.res[i].ok)){const h=P.hold===null?0:t-P.hold;cand.forEach(i=>P.res[i].hold=h);P.hold=null}
+      if(S.mode==='wait'&&cand.every(i=>P.res[i].ok)){const h=P.hold===null?0:t-P.hold;cand.forEach(i=>P.res[i].hold=h);P.hold=null;const maxB=Math.max(...cand.map(i=>L.notes[i].b));if(maxB>P.pos)P.pos=maxB}
     }else if(!isRepeat&&!(S.mode==='wait'&&t-P.lastOkT<.15)){
       if(cand.length){const i=cand.sort((a,b)=>Math.abs(L.notes[a].m-m)-Math.abs(L.notes[b].m-m))[0];P.res[i].wrong.push(m)}else P.extra++;
       col='#d93a2b';
@@ -637,8 +652,17 @@ function finish(){
   $('#ov').hidden=false;
   setStatus('Terminé. Lisez le bilan, revenez en arrière avec la barre ou relancez.');
 }
-function startDemo(){P.demoFrom=P.pos;P.demo=true;$('#listen').setAttribute('aria-pressed','true');muteUntil=1e12;setPlaying(true)}
-function stopDemo(){P.demo=false;$('#listen').setAttribute('aria-pressed','false');muteUntil=now()+1;if(P.playing)setPlaying(false);seek(P.demoFrom??0,true);setStatus('Fin de l\'écoute. Appuyez sur Lecture pour jouer.')}
+function startDemo(){
+  if(P.done||P.pos>=S.lesson.beats-1e-6)seek(0,true);
+  else resetFrom(P.pos);
+  P.demo=true;$('#listen').setAttribute('aria-pressed','true');muteUntil=1e12;setPlaying(true);
+}
+function stopDemo(rewind=false){
+  P.demo=false;$('#listen').setAttribute('aria-pressed','false');muteUntil=now()+.4;
+  if(P.playing)setPlaying(false);
+  if(rewind)seek(0,true);
+  setStatus(rewind?'Fin de l\'écoute. Appuyez sur Écouter ou Lecture.':'Écoute en pause. Appuyez sur Écouter pour reprendre ici, ou Lecture pour jouer.');
+}
 
 /* ---------- dessin ---------- */
 const cv=$('#cv'),cx=cv.getContext('2d');
@@ -680,7 +704,7 @@ function draw(){
   cx.restore();
   cx.fillStyle='#c8102e';cx.fillRect(0,hitY,W,6);
   const g0=S.mode==='wait'&&P.playing&&!P.demo?groupStart():null;
-  const exp={};if(g0!==null&&g0-pos<.05)L.notes.forEach((n,i)=>{if(active(n)&&!P.res[i].ok&&Math.abs(n.b-g0)<1e-6)exp[n.m]=n.h});
+  const exp={};if(g0!==null&&g0-pos<=CHORD_WIN)L.notes.forEach((n,i)=>{if(active(n)&&!P.res[i].ok&&Math.abs(n.b-g0)<=CHORD_WIN)exp[n.m]=n.h});
   // touches tenues : une note qui a atteint le clavier allume sa touche pendant toute sa durée écrite
   const lit={};
   const minB=.2*bpmE()/60; // une note très courte reste allumée au moins 0,2 s pour qu'on la voie
@@ -748,11 +772,12 @@ $('#tl').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRi
 function hud(){
   const L=S.lesson;let es='';
   if(P.playing&&!P.demo){
-    if(S.mode==='wait'){const g=groupStart();if(g!==null)es=L.notes.filter((n,i)=>active(n)&&!P.res[i].ok&&Math.abs(n.b-g)<1e-6).map(n=>nmo(n.m)).join(' + ')}
+    if(S.mode==='wait'){const g=groupStart();if(g!==null)es=L.notes.filter((n,i)=>active(n)&&!P.res[i].ok&&Math.abs(n.b-g)<=CHORD_WIN).map(n=>nmo(n.m)).join(' + ')}
     else{const i=L.notes.findIndex((n,i)=>active(n)&&!P.res[i].ok&&!P.res[i].miss);if(i>=0)es=nmo(L.notes[i].m)}
   }
   let hs='',cs='',cc='#c9c7c1';
   if(S.src==='mic'&&det.m!==null){hs=nmo(det.m);cs=(det.cents>0?' +':' ')+det.cents+' c';cc=Math.abs(det.cents)<=15?'#3ccf7f':'#ff6a5a'}
+  else if(S.src==='mic'&&an){hs=det.rms>.003?'…':'Micro actif';cc='#8a8a8a'}
   else{const last=dbg.log[dbg.log.length-1];if(last&&now()-last.t<1.5)hs=nmo(last.m)}
   return {es,hs,cs,cc};
 }
@@ -1139,10 +1164,10 @@ function applyMode(){
   setPlaying(P.playing);layout();
 }
 addEventListener('resize',()=>{clearTimeout(applyMode.t);applyMode.t=setTimeout(applyMode,150)});
-$('#menuBtn').onclick=()=>{if(P.playing)setPlaying(false);$('#sheet').hidden=false;const c=$('#lessons [aria-pressed=true]');if(c)c.scrollIntoView({block:'center'})};
+$('#menuBtn').onclick=()=>{if(P.demo)stopDemo(false);else if(P.playing)setPlaying(false);$('#sheet').hidden=false;const c=$('#lessons [aria-pressed=true]');if(c)c.scrollIntoView({block:'center'})};
 $('#sheetX').onclick=()=>{stopPreview();$('#sheet').hidden=true};
-$('#play').onclick=()=>{stopPreview();if(P.demo)stopDemo();else setPlaying(!P.playing)};
-$('#listen').onclick=()=>{stopPreview();if(P.demo)stopDemo();else{setPlaying(false);startDemo()}};
+$('#play').onclick=()=>{stopPreview();if(P.demo)stopDemo(false);else setPlaying(!P.playing)};
+$('#listen').onclick=()=>{stopPreview();if(P.demo&&P.playing)stopDemo(false);else{if(P.playing)setPlaying(false);startDemo()}};
 $('#hL').onclick=()=>setHands('L');$('#hB').onclick=()=>setHands('B');$('#hR').onclick=()=>setHands('R');
 $('#tMinus').onclick=()=>setTempo(S.pct-10);$('#tPlus').onclick=()=>setTempo(S.pct+10);
 $('#metro').onclick=()=>{S.metro=!S.metro;$('#metro').setAttribute('aria-pressed',String(S.metro))};
@@ -1154,14 +1179,15 @@ $('#loop').onclick=()=>{
   S.loop=!S.loop;$('#loop').setAttribute('aria-pressed',String(S.loop));
   if(S.loop){if(P.pos<S.A||P.pos>=S.B)seek(S.A,true);setStatus(`Boucle mesures ${measAt(S.A)+1} à ${measAt(S.B-1e-6)+1}.`)}else setStatus('Boucle désactivée.');
 };
-$('#mWait').onclick=()=>{S.mode='wait';$('#mWait').setAttribute('aria-pressed','true');$('#mTempo').setAttribute('aria-pressed','false');setPlaying(false);seek(P.pos,true)};
-$('#mTempo').onclick=()=>{S.mode='tempo';$('#mWait').setAttribute('aria-pressed','false');$('#mTempo').setAttribute('aria-pressed','true');setPlaying(false);seek(P.pos,true)};
+$('#mWait').onclick=()=>{if(P.demo)stopDemo(false);S.mode='wait';$('#mWait').setAttribute('aria-pressed','true');$('#mTempo').setAttribute('aria-pressed','false');setPlaying(false);seek(P.pos,true)};
+$('#mTempo').onclick=()=>{if(P.demo)stopDemo(false);S.mode='tempo';$('#mWait').setAttribute('aria-pressed','false');$('#mTempo').setAttribute('aria-pressed','true');setPlaying(false);seek(P.pos,true)};
 $('#accomp').onclick=()=>{S.accomp=!S.accomp;$('#accomp').setAttribute('aria-pressed',String(S.accomp))};
 $('#loose').onclick=()=>{S.loose=!S.loose;$('#loose').setAttribute('aria-pressed',String(S.loose))};
 $('#ovX').onclick=hideOv;
 function setSrc(s){S.src=s;['Mic','Usb','Keys'].forEach(k=>$('#src'+k).setAttribute('aria-pressed',String(k.toLowerCase()===s)))}
 $('#srcKeys').onclick=()=>{setSrc('keys');setStatus('Mode clavier : cliquez les touches ou utilisez le clavier de l\'ordinateur.')};
 $('#srcMic').onclick=async()=>{
+  if(P.demo)stopDemo(false);
   setStatus('Autorisez le micro dans la fenêtre du navigateur…');
   if(await startMic()){setSrc('mic');setStatus(S.hands==='B'&&S.lesson.hasL?'Micro actif. Le micro entend une note à la fois : pour les accords, une seule note est vérifiée.':'Micro actif : jouez sur votre piano. Coupez la musique autour de vous.')}
   else{setSrc('keys');setStatus('Micro refusé ou indisponible ici. Ouvrez la page en https ou via localhost.')}
