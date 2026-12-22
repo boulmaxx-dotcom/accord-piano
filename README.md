@@ -6,9 +6,11 @@ Appli de piano à notes qui tombent qui écoute et corrige. Une seule page HTML,
 
 ## Ce qu'elle fait
 
-- Clavier de 88 touches, main gauche en bleu, main droite en orange. La touche reste allumée pendant toute la durée de la note.
+- Clavier de piano, main gauche en bleu, main droite en orange. La touche reste allumée pendant toute la durée de la note.
 - Trois façons de jouer : micro (piano acoustique), piano USB (Web MIDI, accords compris), clavier d'ordinateur ou touches à l'écran.
 - Mode Attente (le morceau attend la bonne note) et mode Tempo (le morceau défile, retard et régularité mesurés en ms).
+- Mode Suivi : micro ouvert, le défilement suit votre jeu et s'arrête sur les prochaines notes quand vous vous arrêtez. À chaque erreur, la note jouée et la note attendue s'affichent en grand.
+- Zoom du clavier : 88 touches, touches utilisées dans le morceau, ou gros plan sur le passage en cours.
 - Barre de défilement pour revenir en arrière, glissement des notes, flèches ← →, boucle A-B, tempo de 30 à 150 %, métronome.
 - Travail main par main, l'appli peut jouer l'autre main.
 - Bilan en fin de morceau : notes justes, notes confondues, hésitations, conseils.
@@ -31,6 +33,7 @@ puis ouvrir http://localhost:8000 dans Chrome.
 
 ## Limites connues
 
-- Au micro, une seule note par accord est vérifiée. Pour les deux mains, utilisez un piano USB.
+- Au micro, les notes d'un accord sont cherchées une par une, mais un accord dont la moitié est entendue est accepté. Un piano USB vérifie tout.
+- Les barres de mesure de la playlist sont estimées à partir du jeu enregistré : les temps suivent la musique, le premier temps de la mesure peut être décalé.
 - Testé avec des enregistrements de piano synthétiques, pas encore avec un vrai piano.
 - Sur téléphone, utilisez le mode paysage.
