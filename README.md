@@ -33,7 +33,12 @@ puis ouvrir http://localhost:8000 dans Chrome.
 
 ## Limites connues
 
-- Au micro, les notes d'un accord sont cherchées une par une, mais un accord dont la moitié est entendue est accepté. Un piano USB vérifie tout.
+- Au micro, les notes d'un accord sont cherchées une par une, et le morceau attend celles qui manquent. Si une note n'est pas captée, rejouer l'accord débloque. Un piano USB vérifie tout.
+- Au micro, l'appli ne joue pas l'autre main, sauf si vous le demandez (avec un casque).
 - Les barres de mesure de la playlist sont estimées à partir du jeu enregistré : les temps suivent la musique, le premier temps de la mesure peut être décalé.
 - Testé avec des enregistrements de piano synthétiques, pas encore avec un vrai piano.
 - Sur téléphone, utilisez le mode paysage.
+
+## Reprendre le développement
+
+Le guide du code est dans [AGENTS.md](AGENTS.md), l'historique et les points ouverts dans [JOURNAL.md](JOURNAL.md), les scripts d'essai dans `essais/`.
