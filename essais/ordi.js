@@ -15,4 +15,5 @@ for(const m of ['L','R']){await p.click('#restart');await p.click('#h'+m);await 
  ok('écouter main '+m+' seule',n[m]>0&&n[m==='L'?'R':'L']===0,JSON.stringify(n))}
 await p.click('#lessons button[data-id="cinq"] b');await p.waitForTimeout(200);await p.click('#hL');ok('morceau sans main gauche : prévenu',await p.evaluate(()=>accordDebug.S.hands!=='L'&&/pas de main gauche/.test(document.querySelector('#status').textContent)));
 await p.evaluate(()=>accordDebug.pick('lib:0NqHhXBtEhY'));await p.waitForTimeout(1500);ok('Spider-Man : mains relevées dans la vidéo',await p.evaluate(()=>accordDebug.S.lesson.notes.filter(n=>n.b>34.5&&n.b<45&&n.m<60).every(n=>n.h==='R')));
+ok('Spider-Man : version relevée dans la vidéo',await p.evaluate(()=>accordDebug.S.lesson.notes.length===2022));
 await b.close()})()
