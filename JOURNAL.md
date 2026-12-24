@@ -12,6 +12,12 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Notes fausses** : parfois non signalées, surtout à une octave ou un harmonique d'une note attendue (volontaire), et de temps en temps signalées à tort.
 - **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
 
+## 24/12/2026 : plein piano, noms des notes, vraies mains (PR 6)
+
+- **« Quand on joue, focus sur le piano »** : pendant Lecture et Écouter, tous les réglages disparaissent. Restent le piano, un bouton pause et un filet de progression en haut.
+- **Noms des notes de retour, autrement** : l'ancienne version écrivait les noms partout, plus un panneau « Joué / Attendu ». Maintenant, une pastille ronde au bas de chaque note qui tombe, la même sur la touche qui arrive, de la couleur de la main, et un nom discret sur les autres blanches. Allumé par défaut ; le bilan reste en nombre de touches.
+- **Mains de Spider-Man** : le joueur a signalé que la vidéo d'origine montre la répartition. Les mains du pianiste ont été relevées dans l'image à chaque note (`midi/mains.json`), pour Spider-Man et le Nocturne. Écart avec la règle automatique : 110 notes sur 1 938 et 179 sur 1 412. Les notes où l'image ne tranche pas (44 et 167, dont les 18 dernières secondes du Nocturne) suivent la règle.
+
 ## 24/12/2026 : ordinateur, son, répartition des mains (PR 5)
 
 - **Se déplacer à deux doigts** demandé : la page défilait à la place du morceau. `onWheel` : les notes suivent les doigts, avec pause puis reprise si ça jouait.
@@ -28,7 +34,7 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 | Lettre à Élise | 100 % | 94 % |
 | Prélude en Do | 96 % | 90 % |
 
-Les trois derniers servent seulement de contrôle : leur répartition est écrite à la main dans l'appli. Reste imparfait : dans le Nocturne, une partie de l'accompagnement passe encore à la main droite (moins qu'avant). Les MIDI importés avant ce jour gardent leur ancienne répartition ; les réimporter la recalcule.
+Les trois derniers servent seulement de contrôle : leur répartition est écrite à la main dans l'appli. Les MIDI importés avant ce jour gardent leur ancienne répartition ; les réimporter la recalcule.
 
 ## 22/12/2026 : écoute refaite sur un vrai piano (PR 4)
 

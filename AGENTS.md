@@ -7,7 +7,7 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 - Tout le code est dans `index.html` : HTML, CSS et JavaScript, sans dépendance ni compilation. Interface et commentaires en français.
 - Tout ce qui arrive sur `main` est publié sur https://boulmaxx-dotcom.github.io/accord-piano/ (`.github/workflows/pages.yml`). Travailler sur une branche, vérifier, puis fusionner.
 - Deux usages : le micro d'un téléphone posé près du piano, appli ajoutée à l'écran d'accueil ; et un ordinateur, piano numérique branché en USB. Tester en largeur de téléphone (paysage 844 × 390) et d'ordinateur portable (1440 × 780).
-- Le joueur ne lit pas les noms de notes : montrer les choses sur les touches. Les noms sont un réglage, éteint par défaut.
+- Le joueur connaît mal les noms de notes : montrer d'abord les choses sur les touches. Les noms sont affichés en pastilles, sur les notes qui tombent et sur les touches qui arrivent (réglage, allumé par défaut). Pas de panneau de texte pendant le jeu.
 - Dépôt public : aucune donnée personnelle.
 
 ## Fichiers
@@ -16,6 +16,7 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 |---|---|
 | `index.html` | toute l'appli |
 | `midi/*.mid`, `midi/catalog.json` | playlist ; le catalogue est chargé au démarrage. Il est produit par un outil extérieur au dépôt : un champ ajouté à la main serait écrasé |
+| `midi/mains.json` | vraies mains relevées dans la vidéo YouTube du morceau (voir plus bas) |
 | `samples/piano/*.mp3` | piano Salamander (Yamaha C5), une note toutes les 3 touches, CC-BY 3.0 |
 | `essais/` | scripts d'essai (faux micro, ordinateur, mains) |
 
@@ -28,6 +29,8 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 - **Moteur** : `update` (chaque image), `noteOn` (toute note reçue, quelle que soit la source), `groupStart`, `groupDone`, `nextGroups`, `skipBefore`, `finish` (bilan). Les notes à moins de `CHORD_WIN` (0,08 temps) forment un groupe, donc un accord.
 - **Dessin** : `draw`, `frameKeys` et `targetWin` (zoom), `rangeOf`. Couleurs : `HC`, `HD`, `KC`.
 - **MIDI** : `parseMidi`, `midiSpec`, `splitHandsDP` (répartition des mains, coûts dans `HAND` ; à contrôler avec `essais/mains.js`), `beatGrid` (temps et mesures).
+- **Plein piano** : `syncFocus` met `html.focus` pendant la lecture ou l'écoute ; tout est caché sauf le piano et `#pause` (Espace, Échap). Un essai automatique ne peut donc plus cliquer sur les réglages pendant la lecture.
+- **Vraies mains** : `handsFrom` lit `midi/mains.json` (identifiant YouTube : `n` = nombre de notes, `h` = un bit par note en hexadécimal, 1 = gauche, notes triées par temps puis hauteur). Si le nombre de notes ne correspond plus au MIDI, on revient à `splitHandsDP`. Faits : Spider-Man et Nocturne. Faisables, la vidéo montrant les mains ou une couleur par main : tous les autres sauf Mr Mme et Homelander. Méthode : à chaque attaque, repérer les deux mains dans l'image par leur couleur sur une bande au bas du clavier, et donner la note à la plus proche.
 - **Déplacement** : `dragStart` (glisser), `onWheel` (deux doigts sur le pavé tactile, molette), `stepMeas` (flèches). Tous passent par `seek`.
 - **Écouter** ne joue que la main choisie ; « Autre main jouée » ne concerne que Lecture.
 - **Ordinateur** : au-delà de 900 px de large, la page est une colonne flexible qui tient dans la fenêtre, clavier compris.
