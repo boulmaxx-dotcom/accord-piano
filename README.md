@@ -17,6 +17,10 @@ Appli de piano à notes qui tombent qui écoute et corrige. Une seule page HTML,
 - Son de piano à queue acoustique (**Salamander Grand Piano — Yamaha C5**) avec nuances (vélocités MIDI) et pédale de sustain (`CC64`) en écoute.
 - Catalogue MIDI synchronisé (`midi/catalog.json`), aperçu rapide (`▶`, extrait 7 s), reprise sur le dernier morceau joué, onglet **Récents**, recherche instantanée et import local de fichiers MIDI.
 
+## Piano USB sur iPhone et iPad
+
+Safari et Chrome n'y lisent pas un piano USB. L'appli du dossier `ios/` ouvre Accord et reconnaît le piano dès qu'on le branche : voir [ios/INSTALLER.md](ios/INSTALLER.md).
+
 ## Crédits audio
 
 - Échantillons de piano : **Salamander Grand Piano** (Yamaha C5) par Alexander Holm, sous licence [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).

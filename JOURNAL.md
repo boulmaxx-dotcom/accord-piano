@@ -12,6 +12,12 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Notes fausses** : parfois non signalées, surtout à une octave ou un harmonique d'une note attendue (volontaire), et de temps en temps signalées à tort.
 - **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
 
+## 24/12/2026 : appli iPhone et iPad pour le piano USB (PR 8)
+
+- **« Je branche le câble USB-C dans mon téléphone ou la tablette et ça fonctionne directement »** : impossible dans Safari ou Chrome sur iPhone et iPad. Petite appli dans `ios/`, qui ouvre le site et lui transmet les notes du piano. Le jeu reste dans `index.html`.
+- **Branchement** : dans l'appli, le piano est choisi tout seul au lancement ou dès qu'on le branche ; un message prévient s'il est débranché. Dans un navigateur, le bouton « Piano USB » reste nécessaire, et sur iPhone il explique maintenant qu'il faut l'appli.
+- **À confirmer** : jamais essayée sur un vrai iPhone ni avec le vrai piano, seulement sur simulateur avec un faux piano.
+
 ## 24/12/2026 : Spider-Man refait d'après la vidéo (PR 7)
 
 - **« Des petits loupés avec la vidéo », surtout dans les passages rapides, et des accords faux.** Constat juste : l'ancien MIDI semble venir d'une écoute automatique du son, qui rate les notes doublées à l'octave et les répétitions graves.
