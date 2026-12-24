@@ -12,5 +12,5 @@ for(let k=0;k<9;k++){await p.waitForFunction(()=>accordDebug.P.hold!==null||!acc
  const er=await p.evaluate(n=>accordDebug.P.errs.slice(n).map(e=>e.m),nb);if(er.length)acc.push(g.m.join('+')+' accusé '+er);
  if(!d){acc.push('bloqué '+g.m.join('+'));await p.evaluate(x=>{x.forEach(i=>accordDebug.P.res[i].ok=true);accordDebug.P.hold=null},g.x)}}
 lat.sort((a,b)=>a-b);console.log(id,'gain',gain,'ok',ok+'/'+tot,'sautées',spur,'nommées',named+'/'+badn,'latence',lat[lat.length>>1],acc.join(' ; '));
-if(await p.evaluate(()=>accordDebug.P.playing))await p.click('#play')}
+if(await p.evaluate(()=>accordDebug.P.playing))await p.click('#pause')}
 await b.close()})()

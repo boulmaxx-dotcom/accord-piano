@@ -9,9 +9,10 @@ await p.mouse.wheel(0,150);await p.waitForTimeout(100);const c=await st();ok('do
 await p.waitForTimeout(400);ok('à l\'arrêt, reste à l\'arrêt',!(await st()).on);
 await p.click('#listen');await p.waitForTimeout(400);await p.mouse.move(r.x+r.width/2,r.y+100);await p.mouse.wheel(0,-300);await p.waitForTimeout(80);
 const d=await st();ok('pendant l\'écoute : pause',!d.on&&d.demo);await p.waitForTimeout(500);const e=await st();ok('puis reprise plus loin',e.on&&e.demo&&e.pos>d.pos,e.pos.toFixed(2));
-await p.mouse.wheel(0,-100);await p.waitForTimeout(50);await p.click('#mTempo');await p.waitForTimeout(500);ok('changer de mode annule la reprise',!(await st()).on);await p.click('#mWait');
+await p.mouse.wheel(0,-100);await p.waitForTimeout(50);ok('réglages cachés en jouant',await p.evaluate(()=>getComputedStyle(document.querySelector('.bar')).display==='none'&&document.querySelector('#cv').getBoundingClientRect().height>770));await p.click('#pause');await p.waitForTimeout(500);ok('le bouton pause annule la reprise et rend les réglages',!(await st()).on&&await p.locator('.bar').isVisible());
 for(const m of ['L','R']){await p.click('#restart');await p.click('#h'+m);await p.click('#listen');await p.waitForTimeout(3000);
- const n=await p.evaluate(()=>{const c={L:0,R:0};accordDebug.S.lesson.notes.forEach((n,i)=>{if(accordDebug.P.res[i].auto)c[n.h]++});return c});await p.click('#listen');
+ const n=await p.evaluate(()=>{const c={L:0,R:0};accordDebug.S.lesson.notes.forEach((n,i)=>{if(accordDebug.P.res[i].auto)c[n.h]++});return c});await p.keyboard.press('Escape');await p.waitForTimeout(100);
  ok('écouter main '+m+' seule',n[m]>0&&n[m==='L'?'R':'L']===0,JSON.stringify(n))}
 await p.click('#lessons button[data-id="cinq"] b');await p.waitForTimeout(200);await p.click('#hL');ok('morceau sans main gauche : prévenu',await p.evaluate(()=>accordDebug.S.hands!=='L'&&/pas de main gauche/.test(document.querySelector('#status').textContent)));
+await p.evaluate(()=>accordDebug.pick('lib:0NqHhXBtEhY'));await p.waitForTimeout(1500);ok('Spider-Man : mains relevées dans la vidéo',await p.evaluate(()=>accordDebug.S.lesson.notes.filter(n=>n.b>34.5&&n.b<45&&n.m<60).every(n=>n.h==='R')));
 await b.close()})()
