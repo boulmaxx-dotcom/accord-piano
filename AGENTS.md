@@ -16,6 +16,7 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 |---|---|
 | `index.html` | toute l'appli |
 | `midi/*.mid`, `midi/catalog.json` | playlist ; le catalogue est chargé au démarrage. Il est produit par un outil extérieur au dépôt : un champ ajouté à la main serait écrasé |
+| `midi/Spider-Man Main Title - Spider-Man.mid` | refait note par note d'après la vidéo (voir JOURNAL) : ne pas le remplacer par une nouvelle sortie de l'outil |
 | `midi/mains.json` | vraies mains relevées dans la vidéo YouTube du morceau (voir plus bas) |
 | `samples/piano/*.mp3` | piano Salamander (Yamaha C5), une note toutes les 3 touches, CC-BY 3.0 |
 | `essais/` | scripts d'essai (faux micro, ordinateur, mains) |

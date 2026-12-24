@@ -12,6 +12,16 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Notes fausses** : parfois non signalées, surtout à une octave ou un harmonique d'une note attendue (volontaire), et de temps en temps signalées à tort.
 - **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
 
+## 24/12/2026 : Spider-Man refait d'après la vidéo (PR 7)
+
+- **« Des petits loupés avec la vidéo », surtout dans les passages rapides, et des accords faux.** Constat juste : l'ancien MIDI semble venir d'une écoute automatique du son, qui rate les notes doublées à l'octave et les répétitions graves.
+- **Relevé** : les notes qui tombent dans la vidéo ont été lues sur ses 6 660 images, sans passer par le son. Résultat : 2 022 notes contre 1 938. 1 930 étaient déjà justes à quelques millièmes de seconde près, 92 manquaient, 8 étaient en trop ou à la mauvaise octave. 102 groupes de notes sur 1 162 étaient faux, dont la moitié d'accords.
+- **Où** : 57 des 92 manquantes sont le la le plus grave du piano, répété dans la fin rapide (190 à 210 s). Les autres sont surtout des basses sans leur octave (40, 38, 50) et une note au milieu d'un accord (75 à 95,2 s, 76 à 176,3 s, 90 à 153 s, 62 à 182 s).
+- **Durées** : reprises de la vidéo ; 179 notes changeaient de plus d'un quart de seconde.
+- **Contrôle** : les 43 désaccords hors la grave, et 12 des la graves, ont été regardés un à un sur les touches et les mains du pianiste. Tous donnent raison au nouveau relevé.
+- **Reste estimé** : la force des 92 notes ajoutées (celle de leurs voisines) et la pédale, que la vidéo ne montre pas. À 107,6 s, une note d'accord a été avancée de 6 millièmes pour que l'accord ne soit pas coupé en deux.
+- **Attention** : si l'outil extérieur qui produit la playlist réécrit ce MIDI, la correction est perdue ; `essais/ordi.js` le signale (2 022 notes attendues).
+
 ## 24/12/2026 : plein piano, noms des notes, vraies mains (PR 6)
 
 - **« Quand on joue, focus sur le piano »** : pendant Lecture et Écouter, tous les réglages disparaissent. Restent le piano, un bouton pause et un filet de progression en haut.
