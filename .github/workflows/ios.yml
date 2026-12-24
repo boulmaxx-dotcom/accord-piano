@@ -1,0 +1,42 @@
+name: Appli iPhone et iPad
+
+on:
+  pull_request:
+    paths: ['ios/**', 'index.html', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  essai:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      SITE: http://localhost:8000/
+    steps:
+      - uses: actions/checkout@v4
+      - name: Servir la page
+        run: |
+          python3 -m http.server 8000 >/dev/null 2>&1 &
+          curl -s --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null "$SITE"
+      - name: Compiler pour un vrai iPhone, sans signature
+        working-directory: ios
+        run: xcodebuild build -quiet -project Accord.xcodeproj -scheme Accord -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/appareil" CODE_SIGNING_ALLOWED=NO
+      - name: Brancher un faux piano sur un iPhone et un iPad simulés
+        working-directory: ios
+        run: |
+          set -o pipefail
+          mkdir "$RUNNER_TEMP/photos"
+          # permet à l'essai de créer un faux piano ; l'appli installée n'a pas ce mode
+          /usr/libexec/PlistBuddy -c 'Add :UIBackgroundModes array' -c 'Add :UIBackgroundModes:0 string audio' Info.plist
+          TEST_RUNNER_ACCORD_URL="$SITE" TEST_RUNNER_ACCORD_PHOTOS="$RUNNER_TEMP/photos" \
+            xcodebuild test -project Accord.xcodeproj -scheme Accord -derivedDataPath "$RUNNER_TEMP/simu" \
+            -destination 'platform=iOS Simulator,name=iPhone 17' -destination 'platform=iOS Simulator,name=iPad (A16)' \
+            | grep -E "error:|Test Case|TEST|XCT.*failed"
+      - name: Photos, aussi en texte (base64) pour qui ne lit que le journal
+        run: cd "$RUNNER_TEMP/photos" && for f in *.jpg; do echo "PHOTO $f $(base64 < "$f" | tr -d '\n')"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photos
+          path: ${{ runner.temp }}/photos

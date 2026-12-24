@@ -711,13 +711,24 @@ function listenFrame(){
 }
 
 /* ---------- piano USB (Web MIDI) ---------- */
-let midiOk=false;
+// Dans l'appli iPhone / iPad (dossier ios/), accordApp existe et fournit requestMIDIAccess, que Safari n'a pas.
+// Là seulement, le piano est pris en compte dès qu'on le branche, sans toucher de bouton.
+const inApp=!!window.accordApp;
+let midiOk=false,midiAcc=null;
+function bindUsb(){
+  const was=midiOk;midiOk=false;
+  midiAcc.inputs.forEach(i=>{
+    if(i.state!=='disconnected')midiOk=true;
+    i.onmidimessage=e=>{const [st,a,v]=e.data;if((st&0xF0)===0x90&&v>0)noteOn(a,now(),'usb')};
+  });
+  if(inApp&&midiOk&&!was){setSrc('usb');setStatus('Piano branché : jouez, chaque touche est vérifiée.')}
+  else if(was&&!midiOk&&S.src==='usb')setStatus('Piano débranché. Rebranchez le câble : il sera reconnu tout seul.');
+}
 async function startUsb(){
-  if(midiOk)return true;
   if(!navigator.requestMIDIAccess)return false;
-  try{const acc=await navigator.requestMIDIAccess();
-    const bind=()=>acc.inputs.forEach(i=>{i.onmidimessage=e=>{const [st,a,v]=e.data;if((st&0xF0)===0x90&&v>0)noteOn(a,now(),'usb')}});
-    bind();acc.onstatechange=bind;midiOk=acc.inputs.size>0;return midiOk||'none';
+  try{
+    if(!midiAcc){midiAcc=await navigator.requestMIDIAccess();midiAcc.onstatechange=bindUsb}
+    bindUsb();return midiOk||'none';
   }catch(e){return false}
 }
 
@@ -1556,7 +1567,7 @@ $('#srcUsb').onclick=async()=>{
   const r=await startUsb();
   if(r===true){setSrc('usb');setStatus('Piano USB connecté : chaque touche et chaque accord sont vérifiés.')}
   else if(r==='none'){setSrc('usb');setStatus('Accès MIDI accordé, mais aucun piano détecté. Branchez-le : il sera pris en compte dès sa connexion.')}
-  else setStatus('Piano USB indisponible : utilisez Chrome ou Edge, en https ou localhost.');
+  else setStatus(isIOS?'Safari et Chrome ne lisent pas un piano USB sur iPhone et iPad : il faut l\'appli Accord.':'Piano USB indisponible : utilisez Chrome ou Edge, en https ou localhost.');
 };
 cv.addEventListener('pointerdown',e=>{
   const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,kbY=H-geo.kbH,L=S.lesson;
@@ -1586,6 +1597,7 @@ function loop(){
 }
 setZoom(S.zoom);if(store.get('accord.src','keys')==='mic')setSrc('mic');
 renderLessons();pick(S.lesson,false);applyMode();loop();loadCatalog(true);
+if(inApp)startUsb();
 /* ---------- mise à jour automatique ----------
    Le déploiement remplace __BUILD__ par l'identifiant du commit. L'appli compare le sien à celui en ligne :
    au lancement et au retour dans l'appli, elle se recharge seule si rien ne joue ; sinon un bouton apparaît.

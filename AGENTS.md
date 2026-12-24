@@ -4,7 +4,7 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 
 ## Règles du projet
 
-- Tout le code est dans `index.html` : HTML, CSS et JavaScript, sans dépendance ni compilation. Interface et commentaires en français.
+- Tout le code du jeu est dans `index.html` : HTML, CSS et JavaScript, sans dépendance ni compilation. Seule exception, l'appli iPhone et iPad (`ios/`), qui ouvre cette même page. Interface et commentaires en français.
 - Tout ce qui arrive sur `main` est publié sur https://boulmaxx-dotcom.github.io/accord-piano/ (`.github/workflows/pages.yml`). Travailler sur une branche, vérifier, puis fusionner.
 - Deux usages : le micro d'un téléphone posé près du piano, appli ajoutée à l'écran d'accueil ; et un ordinateur, piano numérique branché en USB. Tester en largeur de téléphone (paysage 844 × 390) et d'ordinateur portable (1440 × 780).
 - Le joueur connaît mal les noms de notes : montrer d'abord les choses sur les touches. Les noms sont affichés en pastilles, sur les notes qui tombent et sur les touches qui arrivent (réglage, allumé par défaut). Pas de panneau de texte pendant le jeu.
@@ -19,6 +19,7 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 | `midi/Spider-Man Main Title - Spider-Man.mid` | refait note par note d'après la vidéo (voir JOURNAL) : ne pas le remplacer par une nouvelle sortie de l'outil |
 | `midi/mains.json` | vraies mains relevées dans la vidéo YouTube du morceau (voir plus bas) |
 | `samples/piano/*.mp3` | piano Salamander (Yamaha C5), une note toutes les 3 touches, CC-BY 3.0 |
+| `ios/` | appli iPhone et iPad : ouvre le site et lui donne le piano USB (voir plus bas) |
 | `essais/` | scripts d'essai (faux micro, ordinateur, mains) |
 
 ## Carte du code (`index.html`, chercher ces noms)
@@ -38,6 +39,16 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 - **Téléphone** : `applyMode` déplace les réglages dans le menu ☰ quand le petit côté fait moins de 540 px. Un nouveau réglage doit être ajouté à `movable` **et** à la liste de `applyMode`.
 - **Mise à jour** : `checkUpdate` compare le `<meta name="build">` au site, et recharge seul si rien ne joue. `__BUILD__` est remplacé au déploiement.
 - **Mémoire du navigateur** (`store`, clés `accord.*`) : `best`, `mine`, `mineVer`, `last`, `recent`, `zoom`, `names`, `src`. Ne pas casser leur format : ce sont les scores et les morceaux importés.
+
+## Appli iPhone et iPad (`ios/`)
+
+Aucun navigateur courant ne lit un piano USB sur iPhone et iPad : Safari n'a pas `requestMIDIAccess`, et Chrome y utilise le moteur de Safari. L'appli comble ce trou et rien d'autre.
+
+- Une seule appli pour les deux appareils, iOS 17.5 ou plus (la page utilise `light-dark()`). Elle ouvre le site publié : **un changement d'`index.html` y arrive sans réinstaller**. Il faut donc internet au lancement.
+- `PianoMIDI.swift` écoute le piano (CoreMIDI), `pont.js` fournit `navigator.requestMIDIAccess` et `window.accordApp` à la page, `PageAccord.swift` relie les deux. Dans la page, `inApp` choisit « Piano USB » seul dès qu'un piano est branché (`bindUsb`).
+- Scores et morceaux importés sont propres à l'appli : ceux de Safari n'y sont pas repris.
+- Installer : [ios/INSTALLER.md](ios/INSTALLER.md).
+- Vérifier : `node essais/ios.js` (page et pont) ; l'action GitHub `ios.yml` compile l'appli, joue un faux piano sur un iPhone et un iPad simulés, et prend des photos (aussi dans son journal, lignes `PHOTO nom base64`).
 
 ## Modes
 
@@ -90,6 +101,7 @@ node essais/continu.js elise '#mFollow' 1          # jeu sans s'arrêter : morce
 node essais/enregistrement.js prise.m4a p29JUpsOSTE   # un vrai enregistrement dans la vraie détection, en 3 s
 node essais/clavier.js                             # trois modes sans micro, bilans, métronome
 node essais/ordi.js                                # ordinateur : deux doigts, une seule main, clavier visible
+node essais/ios.js                                 # appli iPhone / iPad : page et pont, avec un faux piano
 node essais/mains.js                               # répartition des mains, sans navigateur ni serveur
 node essais/maj.js                                 # mise à jour automatique, de HEAD à la copie de travail
 ```
