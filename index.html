@@ -90,6 +90,18 @@ input[type=checkbox]{accent-color:var(--felt);width:20px;height:20px}
 .ov .x{position:absolute;top:6px;right:6px;width:40px;min-height:40px;justify-content:center;padding:0;border:0;background:none;color:var(--ink);font-size:22px}
 kbd{font:600 13px Inter,sans-serif;border:1px solid var(--line);border-radius:4px;padding:0 5px;background:var(--bg)}
 @media(max-width:600px){.top{padding-top:14px;gap:10px}h1{font-size:30px}h1 small{display:none}.lessons{padding-bottom:10px}.lessons button{min-width:150px;padding:6px 12px}.fig{height:min(440px,62svh)}.inst{padding:8px;border-radius:12px}.bar{gap:6px}.bar .grow{display:none}.ctl button,.file{min-height:40px;padding:0 11px}}
+/* ordinateur : tout tient dans la fenêtre, clavier compris, sans faire défiler la page */
+@media(min-width:900px) and (min-height:540px){
+html:not(.phone) body{min-height:100svh;display:flex;flex-direction:column}
+html:not(.phone) .top{padding-block:12px 10px;align-items:center}html:not(.phone) h1{font-size:30px}html:not(.phone) h1 small{display:none}
+html:not(.phone) .lessons{flex:none;padding-bottom:10px}
+html:not(.phone) .stage{flex:1 0 auto;display:flex;flex-direction:column;padding-bottom:8px}
+html:not(.phone) .inst{flex:1 0 auto;display:flex;flex-direction:column}
+html:not(.phone) .tl{flex:none;height:36px}
+html:not(.phone) .bar button{min-height:38px;padding:0 12px;font-size:14px}html:not(.phone) .tempo button{width:38px;padding:0}
+html:not(.phone) .fig{flex:1 0 280px;height:auto}
+html:not(.phone) .status{padding-top:6px}html:not(.phone) .note{padding-bottom:10px}
+}
 #menuBtn,.s{display:none}
 .sheet{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .sheet[hidden]{display:none}
@@ -161,9 +173,9 @@ html.phone .fig{flex:1 1 auto;height:auto;min-height:0}html.phone .status{displa
       <button id="restart" title="Revenir au début du morceau" aria-label="Revenir au début du morceau"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="2" width="2.5" height="12" rx="1"/><path d="M14 3v10a.8.8 0 0 1-1.2.7L5.4 8.7a.8.8 0 0 1 0-1.4l7.4-5A.8.8 0 0 1 14 3z"/></svg></button>
       <button id="play">▶ Lecture</button>
       <div class="seg" role="group" aria-label="Main travaillée">
-        <button id="hL" aria-pressed="false"><span class="dot" style="background:var(--lh)"></span><span class="l">Gauche</span><span class="s">G</span></button>
+        <button id="hL" aria-pressed="false"><span class="dot" style="background:var(--lh)"></span><span class="l">Main gauche</span><span class="s">G</span></button>
         <button id="hB" aria-pressed="true"><span class="l">Deux mains</span><span class="s">2 mains</span></button>
-        <button id="hR" aria-pressed="false"><span class="dot" style="background:var(--rh)"></span><span class="l">Droite</span><span class="s">D</span></button>
+        <button id="hR" aria-pressed="false"><span class="dot" style="background:var(--rh)"></span><span class="l">Main droite</span><span class="s">D</span></button>
       </div>
       <div class="tempo" aria-label="Tempo"><button id="tMinus" aria-label="Ralentir">−</button><b id="tVal">100%</b><button id="tPlus" aria-label="Accélérer">+</button></div>
       <button id="metro" aria-pressed="false">Métronome</button>
@@ -180,7 +192,7 @@ html.phone .fig{flex:1 1 auto;height:auto;min-height:0}html.phone .status{displa
       <button id="loose" aria-pressed="true" title="Accepter la bonne note dans une autre octave">Octave libre</button>
     </div>
     <div class="fig" id="fig"><canvas id="cv" aria-label="Notes qui tombent sur le clavier"></canvas><div class="ov" id="ov" hidden aria-live="polite"><button class="x" id="ovX" aria-label="Fermer le bilan">×</button><div id="report"></div></div></div>
-    <p class="status" id="status">Faites glisser la barre ou les notes pour vous déplacer. Espace : lecture ou pause, flèches : mesure précédente ou suivante.</p>
+    <p class="status" id="status">Glissez à deux doigts sur les notes (ou molette) pour avancer ou reculer. Espace : lecture ou pause, flèches : mesure précédente ou suivante.</p>
   </section>
 </main>
 <div class="sheet" id="sheet" hidden role="dialog" aria-label="Morceaux et réglages"><div class="sheetHead"><b>Morceaux</b><button id="sheetX">Fermer</button></div><div id="sheetBody"></div></div>
@@ -335,17 +347,22 @@ function initPianoBus(c){
   if(pianoBus)return pianoBus;
   const input=c.createGain();
   const comp=c.createDynamicsCompressor();
-  comp.threshold.value=-10;comp.knee.value=14;comp.ratio.value=6;comp.attack.value=.002;comp.release.value=.15;
+  comp.threshold.value=-14;comp.knee.value=14;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.25;
   const dry=c.createGain();dry.gain.value=1.0;
   const wet=c.createGain();wet.gain.value=.18;
-  const master=c.createGain();master.gain.value=2.4;
+  const master=c.createGain();master.gain.value=1.7;
   input.connect(dry).connect(comp);
   try{
     const conv=c.createConvolver();conv.buffer=makeRoomIR(c);
     input.connect(conv).connect(wet).connect(comp);
   }catch(e){}
-  comp.connect(master).connect(c.destination);
-  outTap=c.createAnalyser();outTap.fftSize=2048;master.connect(outTap);
+  // au-delà de 1, la carte son coupe net le sommet des ondes et ça grésille : les crêtes sont arrondies avant d'y arriver
+  const half=c.createGain();half.gain.value=.5;
+  const soft=c.createWaveShaper(),N=4097,cu=new Float32Array(N),K=.7;
+  for(let i=0;i<N;i++){const x=(i/(N-1)*2-1)*2,a=Math.abs(x);cu[i]=Math.sign(x)*(a<=K?a:K+(.98-K)*Math.tanh((a-K)/(.98-K)))}
+  soft.curve=cu;
+  comp.connect(master).connect(half).connect(soft).connect(c.destination);
+  outTap=c.createAnalyser();outTap.fftSize=2048;soft.connect(outTap);
   pianoBus=input;
   return pianoBus;
 }
@@ -356,7 +373,8 @@ const actx=()=>{
   if(ac&&ac.state==='closed'){ac=null;pianoBus=null;decodedSamples.clear();decodingSamples.clear()}
   if(!ac){
     setAudioSession('playback');
-    ac=new (window.AudioContext||window.webkitAudioContext)();
+    // sur ordinateur, 40 ms de réserve : avec la réserve minimale, un processeur occupé laisse des trous dans le son
+    ac=new (window.AudioContext||window.webkitAudioContext)(isIOS?{}:{latencyHint:.04});
     initPianoBus(ac);
     prefetchPianoSamples();
     rawSamples.forEach((_,name)=>decodeSample(name));
@@ -428,7 +446,7 @@ function stopAllTones(){
   activeVoices.clear();
 }
 function _playToneNow(c,m,when,dur,vol,vel){
-  const t=c.currentTime+Math.max(0,when)+.004,bus=initPianoBus(c);
+  const t=c.currentTime+Math.max(0,when)+.012,bus=initPianoBus(c);
   const [baseM,name]=nearestSample(m);
   const buf=decodedSamples.get(name);
   const vNorm=Math.max(.3,Math.min(1.3,(vel||85)/85));
@@ -720,7 +738,7 @@ function beatNo(b){
 const isDown=k=>{const L=S.lesson,o=L.grid?L.phase:L.m0;return ((k-o)%L.meas+L.meas)%L.meas<1};
 const CHORD_WIN=.08;
 function setPlaying(on){
-  P.playing=on;
+  P.playing=on;wheel=null;
   if(!on){stopAllTones();muteUntil=Math.min(muteUntil,now()+.35)}
   syncWakeLock();if(on)hideOv();$('#play').textContent=on?(phone?'❚❚':'❚❚ Pause'):(phone?'▶':'▶ Lecture');
   if(on){actx();watchSound();P.last=now();P.lastG=null;det.fol=null;det.from=now();
@@ -773,7 +791,7 @@ function update(){
     else if(beatNo(np)>beatNo(P.pos))click(isDown(beatNo(np)))}
   if(counting&&np>=P.count.end)P.count=null;
   L.notes.forEach((n,i)=>{const r=P.res[i];
-    if(n.b>=P.pos-1e-9&&n.b<np&&!r.auto&&(P.demo||(!active(n)&&accompOn()))){r.auto=true;tone(n.m,0,(n.sd||n.d)/bps,active(n)?.72:.45,n.v||82);flash[n.m]={t,c:HC[n.h]}}});
+    if(n.b>=P.pos-1e-9&&n.b<np&&!r.auto&&(P.demo?active(n):!active(n)&&accompOn())){r.auto=true;tone(n.m,0,(n.sd||n.d)/bps,active(n)?.72:.45,n.v||82);flash[n.m]={t,c:HC[n.h]}}});
   if(S.loop&&S.A!==null&&S.B!==null&&np>=S.B){np=S.A;resetFrom(S.A)}
   P.pos=np;
   if(np>=L.beats+.25){P.pos=L.beats;setPlaying(false);if(P.demo){stopDemo(true)}else finish()}
@@ -867,7 +885,7 @@ function startDemo(){
   P.demo=true;$('#listen').setAttribute('aria-pressed','true');muteUntil=1e12;setPlaying(true);
 }
 function stopDemo(rewind=false){
-  P.demo=false;$('#listen').setAttribute('aria-pressed','false');muteUntil=now()+.4;
+  P.demo=false;wheel=null;$('#listen').setAttribute('aria-pressed','false');muteUntil=now()+.4;
   if(P.playing)setPlaying(false);
   if(rewind)seek(0,true);
   setStatus(rewind?'Fin de l\'écoute. Appuyez sur Écouter ou Lecture.':'Écoute en pause. Appuyez sur Écouter pour reprendre ici, ou Lecture pour jouer.');
@@ -889,7 +907,7 @@ function rangeOf(ns){ // plage de touches blanches [début, nombre] couvrant ces
   return [a,b-a];
 }
 function targetWin(){
-  const L=S.lesson,all=P.demo||S.hands==='B'||(S.hands==='L'?!L.hasL:!L.hasR);
+  const L=S.lesson,all=S.hands==='B'||(S.hands==='L'?!L.hasL:!L.hasR);
   if(S.zoom==='full')return [0,52];
   const key=L.id+(all?'B':S.hands);if(geo.pk!==key||geo.pl!==L){geo.pk=key;geo.pl=L;geo.pw=rangeOf(all?L.notes:L.notes.filter(n=>n.h===S.hands));geo.cw=null}
   if(S.zoom==='piece')return geo.pw;
@@ -924,7 +942,7 @@ function draw(){
     const g=geo.k[n.m];if(!g)return;
     const yb=hitY-(n.b-pos)*ppb,yt=yb-n.d*ppb+2;
     if(yb<-2||yt>hitY)return;
-    const r=P.res[i]||fresh(),act=active(n)||P.demo;
+    const r=P.res[i]||fresh(),act=active(n);
     cx.globalAlpha=act?1:.3;
     const nw=g.w-(g.white?4:2);const gr=cx.createLinearGradient(0,yt,0,yb);gr.addColorStop(0,HC[n.h]);gr.addColorStop(1,HD[n.h]);cx.fillStyle=gr;
     if(act&&!P.demo){if(r.ok&&!r.wrong.length)cx.globalAlpha=.45;else if(r.miss)cx.fillStyle='#4a4a4a'}
@@ -944,7 +962,7 @@ function draw(){
   if(P.playing||P.demo)L.notes.forEach((n,i)=>{
     if(n.b>pos+1e-6||pos>=n.b+Math.max(n.d,minB)-1e-6)return;
     const r=P.res[i]||fresh();
-    if(P.demo||r.auto||r.ok)lit[n.m]={c:KC[n.h],a:1};
+    if((P.demo&&active(n))||r.auto||r.ok)lit[n.m]={c:KC[n.h],a:1};
     else if(active(n)&&S.mode==='tempo'&&!r.miss&&!lit[n.m])lit[n.m]={c:KC[n.h],a:.45};
   });
   dbg.lit=lit;
@@ -1009,7 +1027,7 @@ function tlFrame(){
   const lp=$('#tlLoop');
   if(S.A!==null||S.B!==null){const a=S.A??0,b=S.B??L.beats;lp.style.display='block';lp.style.left=a/L.beats*100+'%';lp.style.width=Math.max(0,(b-a)/L.beats*100)+'%';lp.style.opacity=S.loop?1:.45}else lp.style.display='none';
 }
-let drag=null;
+let drag=null,wheel=null;
 function dragStart(e,kind){
   drag={kind,was:P.playing,y:e.clientY,pos:P.pos,id:e.pointerId};if(P.playing)setPlaying(false);
   e.currentTarget.setPointerCapture(e.pointerId);dragMove(e);
@@ -1023,6 +1041,18 @@ function dragEnd(e){if(!drag||e.pointerId!==drag.id)return;const w=drag.was,move
 $('#tl').addEventListener('pointerdown',e=>dragStart(e,'tl'));
 $('#tl').addEventListener('pointermove',dragMove);
 $('#tl').addEventListener('pointerup',dragEnd);$('#tl').addEventListener('pointercancel',dragEnd);
+// deux doigts sur le pavé tactile, ou molette : les notes suivent les doigts (vers le bas on avance, vers le haut on recule).
+// Si ça jouait, ça reprend 0,25 s après le dernier mouvement ; tout autre départ ou arrêt annule la reprise (wheel=null).
+function onWheel(e){
+  if(e.ctrlKey||e.target.closest('.ov'))return; // pincement : zoom du navigateur ; bilan : il défile lui-même
+  e.preventDefault();if(drag)return;
+  const u=e.deltaMode===1?20:e.deltaMode===2?H:1,d=(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:-e.deltaY)*u;
+  if(!d)return;
+  if(P.playing){setPlaying(false);wheel={}}
+  seek(P.pos+d/ppbNow());
+  if(wheel){const w=wheel;clearTimeout(w.t);w.t=setTimeout(()=>{if(wheel===w)setPlaying(true)},250)}
+}
+$('#fig').addEventListener('wheel',onWheel,{passive:false});$('#tl').addEventListener('wheel',onWheel,{passive:false});
 function stepMeas(dir){
   const b=boundaries(),k=b.findIndex(x=>x>P.pos+1e-6),cur=k<0?b.length-1:k-1;
   const target=dir<0?(P.pos-b[cur]>.3?b[cur]:b[Math.max(0,cur-1)]):b[Math.min(b.length-1,cur+1)]??S.lesson.beats;seek(target);
@@ -1085,7 +1115,11 @@ function parseMidi(ab){
   pedals.sort((a,b)=>a[0]-b[0]);
   return {tracks,bpm:Math.round(60e6/tempo),ts,pedals};
 }
-/* Séparation réaliste main gauche / main droite (DP + contraintes physiques : ≤ 5 doigts, empan ≤ 14 demi-tons) */
+/* Séparation main gauche / main droite : le partage le moins coûteux sur tout le morceau (programmation dynamique).
+   Une main posée couvre environ une octave sans bouger : bouger dans cette zone est presque gratuit, sauter coûte.
+   Une suite de notes voisines et rapprochées reste dans la même main : changer de main au milieu coûte (HAND.sw).
+   Une main qui tient encore une touche ne peut pas aller jouer trop loin d'elle. */
+const HAND={reach:12,move:1.6,near:.12,sw:9,alt:5,hold:3,reg:.5,beam:48};
 function splitHandsDP(items){
   if(!items.length)return;
   items.sort((a,b)=>a.b-b.b||a.m-b.m);
@@ -1096,65 +1130,47 @@ function splitHandsDP(items){
     else{cur.sort((a,b)=>a.m-b.m);clusters.push(cur);cur=[items[i]]}
   }
   cur.sort((a,b)=>a.m-b.m);clusters.push(cur);
-
-  const BEAM=12;
-  let states=[{cost:0,cL:48,cR:67,lastTL:-99,lastTR:-99,prev:null,s:0}];
-  for(let ci=0;ci<clusters.length;ci++){
-    const cl=clusters[ci],t=cl[0].b,k=cl.length,ps=cl.map(n=>n.m);
-    const next=[];
-    for(let si=0;si<states.length;si++){
-      const st=states[si];
-      const dtL=st.lastTL>-50?Math.max(.05,t-st.lastTL):4;
-      const dtR=st.lastTR>-50?Math.max(.05,t-st.lastTR):4;
-      const wL=1.6/(.35+Math.min(dtL,3)),wR=1.6/(.35+Math.min(dtR,3));
-      for(let s=0;s<=k;s++){
-        const nL=s,nR=k-s;
-        let sc=0;
-        if(nL>5)sc+=20000*(nL-5);
-        if(nR>5)sc+=20000*(nR-5);
-        let ncL=st.cL,ncR=st.cR,ntL=st.lastTL,ntR=st.lastTR;
-        if(nL>0){
-          const loL=ps[0],hiL=ps[nL-1],spL=hiL-loL,midL=(loL+hiL)*.5;
-          if(spL>12)sc+=40*(spL-12)*(spL-12);
-          if(spL>14)sc+=5000*(spL-14);
-          if(spL>9)sc+=2*(spL-9);
-          sc+=Math.abs(midL-st.cL)*wL;
-          if(hiL>60)sc+=1.4*Math.pow(hiL-60,1.3);
-          if(loL>64)sc+=4*(loL-64);
-          if(hiL>st.cR&&dtR<1)sc+=12*(hiL-st.cR);
-          ncL=dtL<1.5?(.65*midL+.35*st.cL):midL;ntL=t;
-        }
-        if(nR>0){
-          const loR=ps[nL],hiR=ps[k-1],spR=hiR-loR,midR=(loR+hiR)*.5;
-          if(spR>12)sc+=40*(spR-12)*(spR-12);
-          if(spR>14)sc+=5000*(spR-14);
-          if(spR>9)sc+=2*(spR-9);
-          sc+=Math.abs(midR-st.cR)*wR;
-          if(loR<58)sc+=1.4*Math.pow(58-loR,1.3);
-          if(hiR<54)sc+=4*(54-hiR);
-          if(loR<st.cL&&dtL<1)sc+=12*(st.cL-loR);
-          ncR=dtR<1.5?(.65*midR+.35*st.cR):midR;ntR=t;
-        }
-        if(nL>0&&nR>0&&ps[nL]===ps[nL-1])sc+=80;
-        if(ncL>ncR)sc+=25*(ncL-ncR);
-        next.push({cost:st.cost+sc,cL:ncL,cR:ncR,lastTL:ntL,lastTR:ntR,prev:st,s});
-      }
+  // une main : c = centre, t = dernière frappe, lo/hi = dernières touches, e = jusqu'à quand elle les tient
+  const span=(lo,hi)=>{const s=hi-lo;return (s>9?2*(s-9):0)+(s>12?40*(s-12)**2:0)+(s>14?5000*(s-14):0)};
+  const gap=(p,h)=>Math.max(0,h.lo-p,p-h.hi);
+  const play=(h,o,ns,t,left)=>{ // coût de jouer ces notes avec la main h, o étant l'autre main ; renvoie [coût, nouvel état]
+    const lo=ns[0].m,hi=ns[ns.length-1].m,mid=(lo+hi)/2,dt=h.t>-50?Math.max(.05,t-h.t):4;
+    let c=span(lo,hi);if(ns.length>5)c+=20000*(ns.length-5);
+    const dist=Math.abs(mid-h.c);
+    c+=HAND.near*dist+Math.max(0,(h.t>-50?Math.max(hi,h.hi)-Math.min(lo,h.lo):dist+7)-HAND.reach)*HAND.move/(.35+Math.min(dt,3));
+    c+=HAND.reg*(left?Math.max(0,hi-62)**1.2:Math.max(0,55-lo)**1.2);
+    if(h.e>t+.1){const s=Math.max(hi,h.hi)-Math.min(lo,h.lo);if(s>12)c+=HAND.hold*(s-12)}
+    // la note continue une ligne que l'autre main vient de jouer
+    const od=t-o.t;
+    if(od<1)for(const n of ns){const go=gap(n.m,o),gh=dt<1.5?gap(n.m,h):99;if(go<=7&&go<gh)c+=HAND.sw*(1-od)/ns.length}
+    const nc=dt<1.5&&dist<=5?.4*mid+.6*h.c:mid;
+    return [c,{c:nc,t,lo,hi,e:t+Math.min(2,Math.max(...ns.map(n=>n.d)))}];
+  };
+  const H0=c=>({c,t:-99,lo:c,hi:c,e:-99});
+  let states=[{cost:0,L:H0(48),R:H0(67),prev:null,s:0}];
+  for(const cl of clusters){
+    const t=cl[0].b,k=cl.length,next=[];
+    for(const st of states)for(let s=0;s<=k;s++){
+      let cost=st.cost,L=st.L,R=st.R;
+      if(s>0){const [c,h]=play(st.L,st.R,cl.slice(0,s),t,true);cost+=c;L=h}
+      if(s<k){const [c,h]=play(st.R,st.L,cl.slice(s),t,false);cost+=c;R=h}
+      // une seule ligne qui passe d'une main à l'autre : payé à chaque passage, sinon l'aller-retour note à note serait gratuit
+      if(s===0||s===k){const o=s?st.R:st.L,h=s?st.L:st.R;if(o.t>h.t&&t-o.t<.6&&gap(s?cl[k-1].m:cl[0].m,o)<=7)cost+=HAND.alt}
+      if(s>0&&s<k&&cl[s].m===cl[s-1].m)cost+=80;
+      if(L.c>R.c)cost+=25*(L.c-R.c);
+      // mains croisées ou emmêlées à peu de temps d'intervalle
+      if(t-L.t<.6&&t-R.t<.6&&L.hi>=R.lo)cost+=3+2*(L.hi-R.lo);
+      next.push({cost,L,R,prev:st,s});
     }
     next.sort((a,b)=>a.cost-b.cost);
-    const pruned=[],seen=new Set();
-    for(let i=0;i<next.length&&pruned.length<BEAM;i++){
-      const st=next[i],key=Math.round(st.cL/3)+','+Math.round(st.cR/3);
-      if(!seen.has(key)){seen.add(key);pruned.push(st)}
+    states=[];const seen=new Set();
+    for(const st of next){
+      const key=[Math.round(st.L.c/2),Math.round(st.R.c/2),st.L.t===t,st.R.t===t].join();
+      if(!seen.has(key)){seen.add(key);states.push(st);if(states.length>=HAND.beam)break}
     }
-    states=pruned;
   }
-  const splits=new Array(clusters.length);
-  let curSt=states[0];
-  for(let ci=clusters.length-1;ci>=0;ci--){splits[ci]=curSt.s;curSt=curSt.prev}
-  for(let ci=0;ci<clusters.length;ci++){
-    const cl=clusters[ci],s=splits[ci];
-    for(let j=0;j<cl.length;j++)cl[j].h=j<s?'L':'R';
-  }
+  let st=states[0];
+  for(let ci=clusters.length-1;ci>=0;ci--){clusters[ci].forEach((n,j)=>{n.h=j<st.s?'L':'R'});st=st.prev}
 }
 function enforcePhysicalHands(items){
   items.sort((a,b)=>a.b-b.b||a.m-b.m);
@@ -1440,10 +1456,13 @@ function pick(l,remember=true){
   S.lesson=l;S.A=S.B=null;S.loop=false;$('#loop').setAttribute('aria-pressed','false');
   if(remember)rememberLesson(l);
   P.res=l.notes.map(fresh);seek(0,true);
-  if(!l.hasL&&S.hands==='L')setHands('B');
+  if((!l.hasL&&S.hands==='L')||(!l.hasR&&S.hands==='R'))setHands('B');
   renderLessons();renderTicks();layout();hideOv();setStatus(lessonInfo());
 }
-function setHands(h){S.hands=h;['L','B','R'].forEach(k=>$('#h'+k).setAttribute('aria-pressed',String(k===h)));seek(P.pos,true)}
+function setHands(h){
+  if(h!=='B'&&!S.lesson['has'+h]){setStatus(`Ce morceau n'a pas de ${HN[h]}.`);return}
+  S.hands=h;['L','B','R'].forEach(k=>$('#h'+k).setAttribute('aria-pressed',String(k===h)));seek(P.pos,true);
+}
 function setTempo(v){S.pct=Math.max(30,Math.min(150,v));$('#tVal').textContent=S.pct+'%'}
 $('#fAll').onclick=()=>{libFilter='all';$('#fAll').setAttribute('aria-pressed','true');$('#fRec').setAttribute('aria-pressed','false');renderLessons()};
 $('#fRec').onclick=()=>{libFilter='recent';$('#fAll').setAttribute('aria-pressed','false');$('#fRec').setAttribute('aria-pressed','true');renderLessons()};

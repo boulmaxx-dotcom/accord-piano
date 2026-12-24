@@ -6,7 +6,7 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 
 - Tout le code est dans `index.html` : HTML, CSS et JavaScript, sans dépendance ni compilation. Interface et commentaires en français.
 - Tout ce qui arrive sur `main` est publié sur https://boulmaxx-dotcom.github.io/accord-piano/ (`.github/workflows/pages.yml`). Travailler sur une branche, vérifier, puis fusionner.
-- L'usage principal : un vrai piano acoustique, écouté par le micro d'un téléphone, appli ajoutée à l'écran d'accueil. Tester en largeur de téléphone (paysage 844 × 390).
+- Deux usages : le micro d'un téléphone posé près du piano, appli ajoutée à l'écran d'accueil ; et un ordinateur, piano numérique branché en USB. Tester en largeur de téléphone (paysage 844 × 390) et d'ordinateur portable (1440 × 780).
 - Le joueur ne lit pas les noms de notes : montrer les choses sur les touches. Les noms sont un réglage, éteint par défaut.
 - Dépôt public : aucune donnée personnelle.
 
@@ -17,17 +17,20 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 | `index.html` | toute l'appli |
 | `midi/*.mid`, `midi/catalog.json` | playlist ; le catalogue est chargé au démarrage. Il est produit par un outil extérieur au dépôt : un champ ajouté à la main serait écrasé |
 | `samples/piano/*.mp3` | piano Salamander (Yamaha C5), une note toutes les 3 touches, CC-BY 3.0 |
-| `essais/` | scripts d'essai avec faux micro |
+| `essais/` | scripts d'essai (faux micro, ordinateur, mains) |
 
 ## Carte du code (`index.html`, chercher ces noms)
 
 - **Morceaux** : `LESSONS`, `build`. Une note : `{m: hauteur MIDI, b: début, d: durée, h: 'L'|'R', v: vélocité, sd: durée sonore avec pédale}`. `b` et `d` sont en temps, à `bpm`.
 - **État** : `S` = réglages (mode, main, tempo, boucle, zoom, noms). `P` = partie en cours (`pos`, `res[i]` par note, `err`, `errs`, `v` = allure du joueur). `res[i]` : `ok`, `miss`, `wrong[]`, `unv` (acceptée sans être vérifiée). Tout est visible dans la console par `accordDebug`.
-- **Son** : `actx`, `tone`, `stopAllTones`. `watchSound` vérifie après chaque départ que l'horloge audio avance et qu'un signal sort ; sinon `rebuildAudio` reconstruit le contexte.
+- **Son** : `actx`, `tone`, `stopAllTones`. `watchSound` vérifie après chaque départ que l'horloge audio avance et qu'un signal sort ; sinon `rebuildAudio` reconstruit le contexte. En sortie (`initPianoBus`) : compresseur, gain, puis une courbe (`soft`) qui arrondit les crêtes ; ne rien brancher après elle, sinon le son sature à nouveau. Hors iOS, `latencyHint` laisse 40 ms de réserve.
 - **Micro** : `startMic`, `attachMic`, `listenFrame`, `strikes`, `explain`, `follower` (voir plus bas).
 - **Moteur** : `update` (chaque image), `noteOn` (toute note reçue, quelle que soit la source), `groupStart`, `groupDone`, `nextGroups`, `skipBefore`, `finish` (bilan). Les notes à moins de `CHORD_WIN` (0,08 temps) forment un groupe, donc un accord.
 - **Dessin** : `draw`, `frameKeys` et `targetWin` (zoom), `rangeOf`. Couleurs : `HC`, `HD`, `KC`.
-- **MIDI** : `parseMidi`, `midiSpec`, `splitHandsDP` (répartition des mains), `beatGrid` (temps et mesures).
+- **MIDI** : `parseMidi`, `midiSpec`, `splitHandsDP` (répartition des mains, coûts dans `HAND` ; à contrôler avec `essais/mains.js`), `beatGrid` (temps et mesures).
+- **Déplacement** : `dragStart` (glisser), `onWheel` (deux doigts sur le pavé tactile, molette), `stepMeas` (flèches). Tous passent par `seek`.
+- **Écouter** ne joue que la main choisie ; « Autre main jouée » ne concerne que Lecture.
+- **Ordinateur** : au-delà de 900 px de large, la page est une colonne flexible qui tient dans la fenêtre, clavier compris.
 - **Téléphone** : `applyMode` déplace les réglages dans le menu ☰ quand le petit côté fait moins de 540 px. Un nouveau réglage doit être ajouté à `movable` **et** à la liste de `applyMode`.
 - **Mise à jour** : `checkUpdate` compare le `<meta name="build">` au site, et recharge seul si rien ne joue. `__BUILD__` est remplacé au déploiement.
 - **Mémoire du navigateur** (`store`, clés `accord.*`) : `best`, `mine`, `mineVer`, `last`, `recent`, `zoom`, `names`, `src`. Ne pas casser leur format : ce sont les scores et les morceaux importés.
@@ -82,6 +85,8 @@ node essais/lent.js lib:p29JUpsOSTE pedale 0       # jeu lent avec arrêts : mor
 node essais/continu.js elise '#mFollow' 1          # jeu sans s'arrêter : morceau, mode, vitesse
 node essais/enregistrement.js prise.m4a p29JUpsOSTE   # un vrai enregistrement dans la vraie détection, en 3 s
 node essais/clavier.js                             # trois modes sans micro, bilans, métronome
+node essais/ordi.js                                # ordinateur : deux doigts, une seule main, clavier visible
+node essais/mains.js                               # répartition des mains, sans navigateur ni serveur
 node essais/maj.js                                 # mise à jour automatique, de HEAD à la copie de travail
 ```
 
