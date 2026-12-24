@@ -48,7 +48,7 @@ Aucun navigateur courant ne lit un piano USB sur iPhone et iPad : Safari n'a pas
 - `PianoMIDI.swift` écoute le piano (CoreMIDI), `pont.js` fournit `navigator.requestMIDIAccess` et `window.accordApp` à la page, `PageAccord.swift` relie les deux. Dans la page, `inApp` choisit « Piano USB » seul dès qu'un piano est branché (`bindUsb`).
 - Scores et morceaux importés sont propres à l'appli : ceux de Safari n'y sont pas repris.
 - Installer : [ios/INSTALLER.md](ios/INSTALLER.md).
-- Vérifier : `node essais/ios.js` (page et pont) ; l'action GitHub `ios.yml` compile l'appli, joue un faux piano sur un simulateur et prend des photos.
+- Vérifier : `node essais/ios.js` (page et pont) ; l'action GitHub `ios.yml` compile l'appli, joue un faux piano sur un iPhone et un iPad simulés, et prend des photos (aussi dans son journal, lignes `PHOTO nom base64`).
 
 ## Modes
 

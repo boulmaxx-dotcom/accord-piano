@@ -23,25 +23,20 @@ jobs:
       - name: Compiler pour un vrai iPhone, sans signature
         working-directory: ios
         run: xcodebuild build -quiet -project Accord.xcodeproj -scheme Accord -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/appareil" CODE_SIGNING_ALLOWED=NO
-      - name: Brancher un faux piano sur le simulateur
+      - name: Brancher un faux piano sur un iPhone et un iPad simulés
         working-directory: ios
         run: |
+          set -o pipefail
+          mkdir "$RUNNER_TEMP/photos"
           # permet à l'essai de créer un faux piano ; l'appli installée n'a pas ce mode
           /usr/libexec/PlistBuddy -c 'Add :UIBackgroundModes array' -c 'Add :UIBackgroundModes:0 string audio' Info.plist
-          TEST_RUNNER_ACCORD_URL="$SITE" xcodebuild test -project Accord.xcodeproj -scheme Accord -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath "$RUNNER_TEMP/simu" | grep -E "error|warning: |Test |TEST|XCT|failed|passed"
-      - name: Photos sur iPhone et iPad
-        run: |
-          mkdir photos
-          for nom in "iPhone 17" "iPad (A16)"; do
-            id=$(xcrun simctl list devices available -j | jq -r --arg n "$nom" '[.devices[][]|select(.name==$n)][0].udid')
-            xcrun simctl bootstatus "$id" -b >/dev/null
-            xcrun simctl install "$id" "$RUNNER_TEMP/simu/Build/Products/Debug-iphonesimulator/Accord.app"
-            SIMCTL_CHILD_ACCORD_URL="$SITE" xcrun simctl launch "$id" io.github.boulmaxx-dotcom.accord
-            sleep 20
-            xcrun simctl io "$id" screenshot "photos/${nom%% *}.png"
-            xcrun simctl shutdown "$id"
-          done
+          TEST_RUNNER_ACCORD_URL="$SITE" TEST_RUNNER_ACCORD_PHOTOS="$RUNNER_TEMP/photos" \
+            xcodebuild test -project Accord.xcodeproj -scheme Accord -derivedDataPath "$RUNNER_TEMP/simu" \
+            -destination 'platform=iOS Simulator,name=iPhone 17' -destination 'platform=iOS Simulator,name=iPad (A16)' \
+            | grep -E "error:|Test Case|TEST|XCT.*failed"
+      - name: Photos, aussi en texte (base64) pour qui ne lit que le journal
+        run: cd "$RUNNER_TEMP/photos" && for f in *.jpg; do echo "PHOTO $f $(base64 < "$f" | tr -d '\n')"; done
       - uses: actions/upload-artifact@v4
         with:
           name: photos
-          path: photos
+          path: ${{ runner.temp }}/photos

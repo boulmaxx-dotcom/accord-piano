@@ -38,8 +38,28 @@ final class PianoTests: XCTestCase {
         XCTAssertEqual(MIDIReceivedEventList(piano, &liste), noErr)
         try await attendre("accordDebug.log.slice(\(avant)).map(n => n.src + n.m).join() === 'usb60,usb64'", secondes: 10)
 
+        try await photographier()
+
         MIDIEndpointDispose(piano)
         try await attendre("document.querySelector('#status').textContent.startsWith('Piano débranché')", secondes: 15)
         MIDIClientDispose(client)
+    }
+
+    /// Photos couchées, au repos puis en jouant, si l'essai donne un dossier (ACCORD_PHOTOS)
+    @MainActor
+    private func photographier() async throws {
+        guard let dossier = ProcessInfo.processInfo.environment["ACCORD_PHOTOS"],
+              let fenetre = PageAccord.shared.vue.window, let scene = fenetre.windowScene else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+        try await attendre("innerWidth > innerHeight", secondes: 15)
+        for (nom, js) in [("repos", "0"), ("joue", "document.querySelector('#play').click()")] {
+            _ = try await PageAccord.shared.vue.evaluateJavaScript(js + ";0")
+            try await Task.sleep(for: .seconds(3))
+            let image = UIGraphicsImageRenderer(bounds: fenetre.bounds, format: { $0.scale = 1; return $0 }(UIGraphicsImageRendererFormat())).jpegData(withCompressionQuality: 0.6) { _ in
+                fenetre.drawHierarchy(in: fenetre.bounds, afterScreenUpdates: true)
+            }
+            try image.write(to: URL(fileURLWithPath: "\(dossier)/\(UIDevice.current.model)-\(nom).jpg"))
+        }
+        _ = try await PageAccord.shared.vue.evaluateJavaScript("document.querySelector('#pause').click();0")
     }
 }
