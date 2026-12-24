@@ -12,6 +12,24 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Notes fausses** : parfois non signalées, surtout à une octave ou un harmonique d'une note attendue (volontaire), et de temps en temps signalées à tort.
 - **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
 
+## 24/12/2026 : ordinateur, son, répartition des mains (PR 5)
+
+- **Se déplacer à deux doigts** demandé : la page défilait à la place du morceau. `onWheel` : les notes suivent les doigts, avec pause puis reprise si ça jouait.
+- **Clavier coupé en bas** sur un écran de portable (1440 × 780) : il fallait descendre dans la page. La mise en page tient maintenant dans la fenêtre.
+- **Le son grésille quand l'appli joue.** Mesuré : la sortie dépassait le maximum et était coupée net (crête à 1,45 sur Goodbye Stranger, 1,37 sur le Nocturne). Après : 0,94 au plus, aucun échantillon coupé, niveau moyen 2 dB plus bas. Par précaution, 40 ms de réserve hors iOS contre les trous de calcul ; cette seconde cause n'a pas été observée. À confirmer à l'oreille.
+- **Une seule main à l'écoute** : Écouter jouait toujours les deux. Boutons renommés « Main gauche » et « Main droite ».
+- **Bleu et orange bizarres sur Spider-Man.** Une même ligne de notes voisines changeait de main note à note : l'ancien calcul comptait le moindre déplacement de la main, donc partager la ligne coûtait moins cher. Règle réécrite. Le fichier n'est pas en cause : aucun MIDI de la playlist ne contient les mains, tout est déduit.
+
+| `essais/mains.js` | Avant | Après |
+|---|---|---|
+| Allers-retours d'une main à l'autre, 14 morceaux | 108 | 21 |
+| dont Spider-Man | 43 | 5 |
+| Clair de lune (intro), notes à la bonne main | 89 % | 100 % |
+| Lettre à Élise | 100 % | 94 % |
+| Prélude en Do | 96 % | 90 % |
+
+Les trois derniers servent seulement de contrôle : leur répartition est écrite à la main dans l'appli. Reste imparfait : dans le Nocturne, une partie de l'accompagnement passe encore à la main droite (moins qu'avant). Les MIDI importés avant ce jour gardent leur ancienne répartition ; les réimporter la recalcule.
+
 ## 22/12/2026 : écoute refaite sur un vrai piano (PR 4)
 
 Constaté après la PR 3 : le décalage est toujours là, et semble pire. Deux enregistrements du vrai piano ont été fournis (non versés au dépôt : ils sont personnels). Rejoués dans l'appli, ils confirment que la PR 3 était une régression. Groupes validés au bon moment (à moins de 0,35 s de la frappe) sur les 35 premiers, avant les erreurs de jeu :
