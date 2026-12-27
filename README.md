@@ -17,6 +17,28 @@ Appli de piano à notes qui tombent qui écoute et corrige. Une seule page HTML,
 - Son de piano à queue acoustique (**Salamander Grand Piano — Yamaha C5**) avec nuances (vélocités MIDI) et pédale de sustain (`CC64`) en écoute.
 - Catalogue MIDI synchronisé (`midi/catalog.json`), aperçu rapide (`▶`, extrait 7 s), reprise sur le dernier morceau joué, onglet **Récents**, recherche instantanée et import local de fichiers MIDI.
 
+## Ajouter ou synchroniser un morceau (YouTube → MIDI)
+
+Les morceaux de la playlist sont transcrits en MIDI (`TransKun v2`) et publiés automatiquement depuis le Mac (`/Users/max/Documents/MIDI`).
+
+### 1. Via la playlist YouTube (le plus simple)
+1. Ajoutez (ou supprimez) une vidéo piano dans la playlist YouTube **« Piano »** depuis votre téléphone ou votre Mac.
+2. Sur le Mac, double-cliquez sur `/Users/max/Documents/MIDI/Synchroniser Piano.command`.
+   - Seules les **nouvelles vidéos** sont téléchargées et transcrites (~15 s par morceau).
+   - Les morceaux retirés de la playlist sont supprimés automatiquement de l'appli (`--sync`).
+   - Les fichiers `.mid` et `midi/catalog.json` sont poussés automatiquement sur GitHub Pages.
+3. ~20 secondes plus tard, ouvrez Accord et appuyez sur **`↻`** (à droite de la barre de recherche) pour afficher les nouveaux morceaux.
+
+### 2. Une seule vidéo YouTube (ligne de commande)
+```bash
+cd /Users/max/Documents/MIDI
+./yt2midi "https://www.youtube.com/watch?v=..."
+```
+*(Transcrit la vidéo et publie automatiquement dans le catalogue.)*
+
+### 3. Importer un fichier `.mid` local ponctuellement
+Utilisez directement le bouton **« Importer un MIDI »** dans l'appli (stocké uniquement sur l'appareil utilisé).
+
 ## Piano USB sur iPhone et iPad
 
 Safari et Chrome n'y lisent pas un piano USB. L'appli du dossier `ios/` ouvre Accord et reconnaît le piano dès qu'on le branche : voir [ios/INSTALLER.md](ios/INSTALLER.md).
