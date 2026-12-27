@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-27T12:32:04+01:00",
+  "updated_at": "2026-12-27T12:40:00+01:00",
   "count": 15,
   "items": [
     {
@@ -162,8 +162,8 @@
       "title": "MR BLUE SKY - FULL VERSION! - Piano Tutorial",
       "file": "midi/MR BLUE SKY - FULL VERSION! - Piano Tutorial.mid",
       "group": "Piano",
-      "duration_sec": 309.69,
-      "note_count": 2756,
+      "duration_sec": 305.21,
+      "note_count": 2743,
       "pitch_range": "A#0 – C7",
       "url": "https://www.youtube.com/watch?v=R7h1_yQUOCM",
       "hasL": true
