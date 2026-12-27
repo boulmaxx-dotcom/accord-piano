@@ -12,6 +12,14 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Notes fausses** : parfois non signalées, surtout à une octave ou un harmonique d'une note attendue (volontaire), et de temps en temps signalées à tort.
 - **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
 
+## 27/12/2026 : boucle A-B sur téléphone
+
+- **Signalé** : sur la partition, impossible de poser A et B sur le téléphone, alors que ça marche sur ordinateur.
+- **Cause** : sur téléphone, A, B et Boucle étaient rangés tout en bas du menu ☰, qui recouvre la partition, et la ligne de texte qui confirme les points est masquée dans ce format.
+- **Fait** : A, B et ⟲ sont dans la barre du téléphone, à côté du tempo. Un point posé s'allume, et la barre du haut dit où en est la boucle (« boucle 3 à 4 »). Téléphone debout, la barre passe sur deux lignes : le tempo et Écouter y étaient coupés. En jouant, toujours le piano seul : on met en pause pour poser un point.
+- **Corrigé au passage, sur tous les écrans** : la mesure de fin annoncée était parfois la suivante ; poser A après B laissait une boucle allumée sans fin.
+- **Vérifié** : `essais/boucle.js`, nouveau : retours de B vers A en Écouter, Attente, Suivi et Tempo, téléphone couché et debout, ordinateur. **Pas vérifié** : un vrai iPhone, ni la boucle avec le micro.
+
 ## 27/12/2026 : intro de « Mr. Blue Sky » enlevée
 
 - **Demandé** : enlever les 5 premières secondes, le jingle de la chaîne YouTube, comme pour Succession (coupe de 5 s, commit 952a4f9).

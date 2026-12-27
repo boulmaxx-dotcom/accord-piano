@@ -131,6 +131,8 @@ html.phone .bar::-webkit-scrollbar{display:none}
 html.phone .bar>*{flex:none}html.phone .bar .grow{display:none}
 html.phone .inst button{min-height:38px;padding:0 10px;font-size:14px}
 html.phone #play{min-width:44px}
+html.phone #loopSeg button{min-width:40px;justify-content:center}
+@media(orientation:portrait){html.phone .bar{flex-wrap:wrap}} /* debout, une seule ligne couperait le tempo, la boucle et Écouter */
 html.phone .tempo button{width:36px}html.phone .tempo b{font-size:15px;min-width:42px}
 html.phone #menuBtn{display:inline-flex}html.phone .l{display:none}html.phone .s{display:inline}
 html.phone .fig{flex:1 1 auto;height:auto;min-height:0}html.phone .status{display:none}
@@ -193,7 +195,7 @@ html.focus .fig canvas{border-radius:0}
         <button id="zFull" aria-pressed="false" title="Les 88 touches">88</button><button id="zPiece" aria-pressed="true" title="Seulement les touches utilisées dans le morceau">Morceau</button><button id="zClose" aria-pressed="false" title="Seulement les touches du passage en cours, le plus gros possible">Gros plan</button>
       </div>
       <div class="seg" role="group" aria-label="Boucle" id="loopSeg">
-        <button id="loopA">A</button><button id="loopB">B</button><button id="loop" aria-pressed="false">Boucle ⟲</button>
+        <button id="loopA" aria-pressed="false" title="Début de la boucle : la mesure où vous êtes" aria-label="Début de la boucle">A</button><button id="loopB" aria-pressed="false" title="Fin de la boucle : la mesure où vous êtes" aria-label="Fin de la boucle">B</button><button id="loop" aria-pressed="false" title="Activer ou couper la boucle" aria-label="Boucle"><span class="l">Boucle ⟲</span><span class="s">⟲</span></button>
       </div>
       <button id="listen" aria-pressed="false">Écouter</button>
       <button id="accomp" aria-pressed="true" title="L'appli joue la main que vous ne travaillez pas">Autre main jouée</button>
@@ -1041,7 +1043,7 @@ function renderTicks(){
 function tlFrame(){
   const L=S.lesson,f=Math.max(0,P.pos)/L.beats,k=measAt(Math.max(0,P.pos))+1,tot=boundaries().length;
   $('#tlHead').style.left=(f*100)+'%';
-  const lbl=`Mesure ${Math.min(k,tot)} / ${tot}`;if($('#tlLabel').textContent!==lbl){$('#tlLabel').textContent=lbl;$('#tl').setAttribute('aria-valuenow',String(k))}
+  const lbl=`Mesure ${Math.min(k,tot)} / ${tot}`+(S.loop?` · boucle ${measAt(S.A)+1} à ${measAt(S.B-1e-3)+1}`:S.A!==null&&S.B===null?` · A : mesure ${measAt(S.A)+1}, allez à la fin puis B`:'');if($('#tlLabel').textContent!==lbl){$('#tlLabel').textContent=lbl;$('#tl').setAttribute('aria-valuenow',String(k))}
   const lp=$('#tlLoop');
   if(S.A!==null||S.B!==null){const a=S.A??0,b=S.B??L.beats;lp.style.display='block';lp.style.left=a/L.beats*100+'%';lp.style.width=Math.max(0,(b-a)/L.beats*100)+'%';lp.style.opacity=S.loop?1:.45}else lp.style.display='none';
 }
@@ -1472,7 +1474,7 @@ function renderLessons(){
 function pick(l,remember=true){
   stopPreview();
   setPlaying(false);P.demo=false;$('#listen').setAttribute('aria-pressed','false');
-  S.lesson=l;S.A=S.B=null;S.loop=false;$('#loop').setAttribute('aria-pressed','false');
+  S.lesson=l;S.A=S.B=null;S.loop=false;loopUi();
   if(remember)rememberLesson(l);
   P.res=l.notes.map(fresh);seek(0,true);
   if((!l.hasL&&S.hands==='L')||(!l.hasR&&S.hands==='R'))setHands('B');
@@ -1497,7 +1499,7 @@ $('#lessons').addEventListener('click',e=>{
   const b=e.target.closest('button');if(b){$('#sheet').hidden=true;selectLesson(LESSONS.find(l=>l.id===b.dataset.id))}
 });
 /* ---------- mode téléphone : le piano occupe l'écran, le reste passe dans le menu ---------- */
-const movable=['.top','#libBar','#lessons','#metro','#zoomSeg','#loopSeg','#accomp','#loose','#names','.note'].map(sel=>{const el=document.querySelector(sel),ph=document.createComment(sel);el.before(ph);return {el,ph}});
+const movable=['.top','#libBar','#lessons','#metro','#zoomSeg','#accomp','#loose','#names','.note'].map(sel=>{const el=document.querySelector(sel),ph=document.createComment(sel);el.before(ph);return {el,ph}});
 let phone=null;
 function applyMode(){
   const on=Math.min(innerWidth,innerHeight)<540;
@@ -1506,7 +1508,7 @@ function applyMode(){
   if(on){const body=$('#sheetBody'),secs=document.createElement('div');secs.className='secs';
     const sub=document.createElement('p');sub.className='sheetSub';sub.textContent='Réglages';
     const get=sel=>movable.find(m=>m.el.matches(sel)).el;
-    ['#metro','#zoomSeg','#loopSeg','#accomp','#loose','#names'].forEach(x=>secs.append(get(x)));
+    ['#metro','#zoomSeg','#accomp','#loose','#names'].forEach(x=>secs.append(get(x)));
     body.append(get('#libBar'),get('#lessons'),sub,get('.top'),secs);}
   else{movable.forEach(({el,ph})=>ph.after(el));$('#sheetBody').innerHTML='';$('#sheet').hidden=true}
   setPlaying(P.playing);layout();
@@ -1525,12 +1527,15 @@ $('#hL').onclick=()=>setHands('L');$('#hB').onclick=()=>setHands('B');$('#hR').o
 $('#tMinus').onclick=()=>setTempo(S.pct-10);$('#tPlus').onclick=()=>setTempo(S.pct+10);
 $('#metro').onclick=()=>{S.metro=!S.metro;$('#metro').setAttribute('aria-pressed',String(S.metro))};
 const snap=b=>{const bs=boundaries();let s=0;bs.forEach(x=>{if(x<=b+1e-6)s=x});return s};
-$('#loopA').onclick=()=>{S.A=snap(P.pos);if(S.B!==null&&S.B<=S.A)S.B=null;setStatus(`Début de boucle : mesure ${measAt(S.A)+1}. Placez-vous plus loin et appuyez sur B.`)};
-$('#loopB').onclick=()=>{const bs=boundaries(),nx=bs.find(x=>x>P.pos+1e-6)??S.lesson.beats;S.B=nx;if(S.A===null||S.A>=S.B)S.A=snap(Math.max(0,P.pos-1e-6));S.loop=true;$('#loop').setAttribute('aria-pressed','true');setStatus(`Boucle mesures ${measAt(S.A)+1} à ${measAt(S.B-1e-6)+1}.`)};
+const loopSay=()=>setStatus(`Boucle mesures ${measAt(S.A)+1} à ${measAt(S.B-1e-3)+1}.`);
+// A et B restent allumés tant que leur point sert : boucle active, ou A posé en attendant B
+function loopUi(){[['#loopA',S.A!==null&&(S.loop||S.B===null)],['#loopB',S.B!==null&&S.loop],['#loop',S.loop]].forEach(([q,v])=>$(q).setAttribute('aria-pressed',String(v)))}
+$('#loopA').onclick=()=>{S.A=snap(P.pos);if(S.B!==null&&(!S.loop||S.B<=S.A)){S.B=null;S.loop=false}loopUi();setStatus(`Début de boucle : mesure ${measAt(S.A)+1}. Placez-vous plus loin et appuyez sur B.`)};
+$('#loopB').onclick=()=>{S.B=boundaries().find(x=>x>P.pos+1e-6)??S.lesson.beats;if(S.A===null||S.A>=S.B)S.A=snap(Math.max(0,P.pos-1e-6));S.loop=true;loopUi();loopSay()};
 $('#loop').onclick=()=>{
   if(!S.loop&&(S.A===null||S.B===null)){const bs=boundaries();S.A=snap(P.pos);const i=bs.indexOf(S.A);S.B=bs[i+2]??S.lesson.beats}
-  S.loop=!S.loop;$('#loop').setAttribute('aria-pressed',String(S.loop));
-  if(S.loop){if(P.pos<S.A||P.pos>=S.B)seek(S.A,true);setStatus(`Boucle mesures ${measAt(S.A)+1} à ${measAt(S.B-1e-6)+1}.`)}else setStatus('Boucle désactivée.');
+  S.loop=!S.loop;loopUi();
+  if(S.loop){if(P.pos<S.A||P.pos>=S.B)seek(S.A,true);loopSay()}else setStatus('Boucle désactivée.');
 };
 function setMode(k){
   if(P.demo)stopDemo(false);S.mode=k;

@@ -36,7 +36,7 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 - **Déplacement** : `dragStart` (glisser), `onWheel` (deux doigts sur le pavé tactile, molette), `stepMeas` (flèches). Tous passent par `seek`.
 - **Écouter** ne joue que la main choisie ; « Autre main jouée » ne concerne que Lecture.
 - **Ordinateur** : au-delà de 900 px de large, la page est une colonne flexible qui tient dans la fenêtre, clavier compris.
-- **Téléphone** : `applyMode` déplace les réglages dans le menu ☰ quand le petit côté fait moins de 540 px. Un nouveau réglage doit être ajouté à `movable` **et** à la liste de `applyMode`.
+- **Téléphone** : `applyMode` déplace les réglages dans le menu ☰ quand le petit côté fait moins de 540 px. Un nouveau réglage doit être ajouté à `movable` **et** à la liste de `applyMode`. La boucle A-B (`#loopSeg`, `loopUi`) reste dans la barre : elle se règle en regardant la partition.
 - **Mise à jour** : `checkUpdate` compare le `<meta name="build">` au site, et recharge seul si rien ne joue. `__BUILD__` est remplacé au déploiement.
 - **Mémoire du navigateur** (`store`, clés `accord.*`) : `best`, `mine`, `mineVer`, `last`, `recent`, `zoom`, `names`, `src`. Ne pas casser leur format : ce sont les scores et les morceaux importés.
 
@@ -101,6 +101,7 @@ node essais/continu.js elise '#mFollow' 1          # jeu sans s'arrêter : morce
 node essais/enregistrement.js prise.m4a p29JUpsOSTE   # un vrai enregistrement dans la vraie détection, en 3 s
 node essais/clavier.js                             # trois modes sans micro, bilans, métronome
 node essais/ordi.js                                # ordinateur : deux doigts, une seule main, clavier visible
+node essais/boucle.js                              # boucle A-B : téléphone couché, debout, ordinateur, dans les quatre modes
 node essais/ios.js                                 # appli iPhone / iPad : page et pont, avec un faux piano
 node essais/mains.js                               # répartition des mains, sans navigateur ni serveur
 node essais/maj.js                                 # mise à jour automatique, de HEAD à la copie de travail
