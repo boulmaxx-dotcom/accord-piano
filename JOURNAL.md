@@ -12,6 +12,14 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Notes fausses** : parfois non signalées, surtout à une octave ou un harmonique d'une note attendue (volontaire), et de temps en temps signalées à tort.
 - **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
 
+## 27/12/2026 : ajout de « Mr. Blue Sky »
+
+- **Demandé** : mettre dans l'appli la vidéo ajoutée à la playlist YouTube « Piano ». C'était la seule nouvelle : [MR BLUE SKY - FULL VERSION! - Piano Tutorial](https://www.youtube.com/watch?v=R7h1_yQUOCM), 2 756 notes, 5 min 10. Commit 1add623, 15 morceaux dans la playlist.
+- **Méthode** : l'outil du Mac, décrit dans le [README](README.md), avec `yt2midi` sur cette seule vidéo, sans `--sync`. Scripts de l'outil inchangés.
+- **Spider-Man a failli être écrasé** : le Mac gardait l'ancienne version (1 938 notes), et l'outil republie toujours ses propres copies. La copie du Mac a été remplacée par celle de GitHub (2 022 notes) avant la publication. L'ancienne copie et l'ancien `manifest.json` sont sur le Mac, dans `Documents/MIDI/output/sauvegarde-2026-12-27`.
+- **Vérifié** : le morceau s'ouvre dans l'appli avec ses 2 756 notes, aucune main ne fait d'aller-retour (`essais/mains.js`), Spider-Man est intact. **Pas vérifié** : la transcription n'a été ni écoutée ni comparée à la vidéo, et les mains sont déduites par la règle automatique.
+- **`AGENTS.md`** : précaution ajoutée pour toute prochaine correction d'un MIDI sur GitHub.
+
 ## 24/12/2026 : appli iPhone et iPad pour le piano USB (PR 8)
 
 - **« Je branche le câble USB-C dans mon téléphone ou la tablette et ça fonctionne directement »** : impossible dans Safari ou Chrome sur iPhone et iPad. Petite appli dans `ios/`, qui ouvre le site et lui transmet les notes du piano. Le jeu reste dans `index.html`.
