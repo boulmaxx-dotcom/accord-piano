@@ -12,6 +12,12 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Notes fausses** : parfois non signalées, surtout à une octave ou un harmonique d'une note attendue (volontaire), et de temps en temps signalées à tort.
 - **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
 
+## 27/12/2026 : protocole d'ajout dans README, protection Spider-Man et journalisation auto
+
+- **Demande** : documenter dans le `README.md` la procédure pour ajouter ou synchroniser un morceau YouTube → MIDI, et inscrire chaque modification dans `JOURNAL.md`.
+- **Fait** : ajout de la section *« Ajouter ou synchroniser un morceau (YouTube → MIDI) »* dans `README.md` (commit `9860a81`).
+- **Outil `yt2midi`** : ajout de `protected_files` (`yt2midi.config.json` + `publisher.py`) pour ne plus jamais écraser ni supprimer `midi/Spider-Man Main Title - Spider-Man.mid` lors d'une synchronisation, et inscription automatique des ajouts/retraits de morceaux dans `JOURNAL.md` à chaque publication.
+
 ## 27/12/2026 : ajout de « Mr. Blue Sky »
 
 - **Demandé** : mettre dans l'appli la vidéo ajoutée à la playlist YouTube « Piano ». C'était la seule nouvelle : [MR BLUE SKY - FULL VERSION! - Piano Tutorial](https://www.youtube.com/watch?v=R7h1_yQUOCM), 2 756 notes, 5 min 10. Commit 1add623, 15 morceaux dans la playlist.
