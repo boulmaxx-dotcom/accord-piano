@@ -16,7 +16,9 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 
 - **Demandé** : enlever les 5 premières secondes, le jingle de la chaîne YouTube, comme pour Succession (coupe de 5 s, commit 952a4f9).
 - **Fait** : le jingle va de 0,2 à 1,5 s (13 notes), puis silence jusqu'au premier accord du morceau, à 4,59 s. Coupe à 4,49 s : à 5 s pile, les deux premiers accords seraient partis. Il reste 2 743 notes, 5 min 05, et le morceau commence tout de suite.
-- **Vérifié** : toutes les autres notes et la pédale sont identiques, simplement décalées. La même copie doit être sur le Mac (`Documents/MIDI/output`).
+- **Vérifié** : toutes les autres notes et la pédale sont identiques, simplement décalées.
+- **Sur le Mac** : fichier et `manifest.json` de `Documents/MIDI/output` mis à la même version ; les anciens sont dans `output/sauvegarde-2026-12-27`. Publication simulée : l'intro ne revient pas.
+- **Attention** : l'outil n'a pas de réglage de coupe par morceau. Le relancer avec `--force` retranscrirait les vidéos et remettrait les intros de Mr. Blue Sky et de Succession.
 
 ## 27/12/2026 : protocole d'ajout dans README, protection Spider-Man et journalisation auto
 
