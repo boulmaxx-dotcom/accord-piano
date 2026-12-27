@@ -12,6 +12,12 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Notes fausses** : parfois non signalées, surtout à une octave ou un harmonique d'une note attendue (volontaire), et de temps en temps signalées à tort.
 - **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
 
+## 27/12/2026 : intro de « Mr. Blue Sky » enlevée
+
+- **Demandé** : enlever les 5 premières secondes, le jingle de la chaîne YouTube, comme pour Succession (coupe de 5 s, commit 952a4f9).
+- **Fait** : le jingle va de 0,2 à 1,5 s (13 notes), puis silence jusqu'au premier accord du morceau, à 4,59 s. Coupe à 4,49 s : à 5 s pile, les deux premiers accords seraient partis. Il reste 2 743 notes, 5 min 05, et le morceau commence tout de suite.
+- **Vérifié** : toutes les autres notes et la pédale sont identiques, simplement décalées. La même copie doit être sur le Mac (`Documents/MIDI/output`).
+
 ## 27/12/2026 : protocole d'ajout dans README, protection Spider-Man et journalisation auto
 
 - **Demande** : documenter dans le `README.md` la procédure pour ajouter ou synchroniser un morceau YouTube → MIDI, et inscrire chaque modification dans `JOURNAL.md`.
