@@ -11,7 +11,7 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Mesures de la playlist** : le premier temps est estimé et peut être décalé. Pour les morceaux en triolets (Clair de lune), la pulsation trouvée est celle des triolets. Piste : un bouton « le premier temps est ici ».
 - **Notes fausses** : parfois non signalées, surtout une octave trop bas ou à un harmonique d'une note attendue (elles ne passent pas pour autant), et de temps en temps signalées à tort.
 - **Une main qui double l'autre à l'octave, au micro** : les deux sons se confondent, et la main grave seule peut encore passer (2 groupes sur 12 dans Succession). Le piano USB tranche tout.
-- **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
+- **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque, sauf s'il manque une main entière. Seul un piano USB vérifie tout.
 
 ## 01/01/2027 : mauvaise octave et main manquante refusées
 
@@ -23,6 +23,14 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Sur les deux vraies prises**, en Suivi : même avancée qu'avant jusqu'aux premières erreurs de jeu. En Attente, l'appli s'arrête désormais (29,9 temps) sur un groupe dont une main n'a pas été entendue, au lieu de le sauter.
 - **Contrepartie** : si le micro rate une main, le défilement attend plus longtemps avant de rattraper le joueur (jusqu'à 4 temps dans `continu.js` sur le Nocturne, contre 1,4). Si cela gêne, rejouer la main affichée débloque.
 - **Pas vérifié** : un vrai piano avec des octaves fausses volontaires ; les vraies prises n'en contiennent pas.
+
+## 01/01/2027 : élan du défilement
+
+- **Demandé** : en faisant défiler les notes à la main, un grand coup doit continuer tout seul, selon sa force, au lieu de recommencer vingt fois pour traverser le morceau.
+- **Cause** : le défilement s'arrêtait net quand le doigt se levait. Au pavé tactile, l'élan du Mac était suivi, mais trop court pour un long morceau.
+- **Fait** : lâché en mouvement, le défilement continue et ralentit. Geste doux, petit élan ; grand coup (3,5 px/ms), tout le morceau. Poser le doigt arrête tout. Immobiliser le doigt avant de le lever : pas d'élan. Si ça jouait, ça reprend à la fin de l'élan. Au pavé tactile et à la molette, les gestes rapides sont amplifiés ; les lents restent exacts.
+- **Corrigé au passage** : arriver au bout du morceau en défilant pendant le jeu relançait tout depuis le début avec le pavé tactile ; maintenant ça s'arrête au bout.
+- **Vérifié** : `essais/elan.js`, nouveau, sur un morceau de 600 temps : téléphone couché et debout (toucher), ordinateur (souris et pavé tactile simulés). **Pas vérifié** : un vrai iPhone, un vrai pavé tactile. Si c'est trop ou pas assez sensible : `launch` (doigt, souris) et `wheelGain` (pavé tactile).
 
 ## 27/12/2026 : boucle A-B sur téléphone
 

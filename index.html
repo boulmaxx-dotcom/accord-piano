@@ -794,7 +794,7 @@ const winBeats=()=>{const bps=bpmE()/60;return Math.min(.35,.6/bps)*bps};
 const fresh=()=>({ok:false,wrong:[],off:null,miss:false,hold:null,auto:false,unv:false});
 function resetFrom(b){S.lesson.notes.forEach((n,i)=>{if(n.b>=b-1e-6)P.res[i]=fresh()});P.done=false;P.hold=null;P.extra=0;P.err=null;P.errs=P.errs.filter(e=>e.b<b-1e-6);P.lastG=null;P.glide=null;P.heard=null;det.fol=null}
 function seek(b,quiet){
-  stopAllTones();
+  fling=null;stopAllTones();
   const L=S.lesson;P.pos=Math.max(0,Math.min(L.beats,b));P.from=P.pos;P.count=null;resetFrom(P.pos);
   if(!quiet)hideOv();
 }
@@ -810,7 +810,7 @@ function beatNo(b){
 const isDown=k=>{const L=S.lesson,o=L.grid?L.phase:L.m0;return ((k-o)%L.meas+L.meas)%L.meas<1};
 const CHORD_WIN=.08;
 function setPlaying(on){
-  P.playing=on;wheel=null;
+  P.playing=on;wheel=fling=null;
   if(!on){stopAllTones();muteUntil=Math.min(muteUntil,now()+.35)}
   syncWakeLock();if(on)hideOv();$('#play').textContent=on?(phone?'❚❚':'❚❚ Pause'):(phone?'▶':'▶ Lecture');
   if(on){actx();watchSound();P.last=now();P.lastG=null;det.fol=null;det.from=now();
@@ -957,7 +957,7 @@ function startDemo(){
   P.demo=true;$('#listen').setAttribute('aria-pressed','true');muteUntil=1e12;setPlaying(true);
 }
 function stopDemo(rewind=false){
-  P.demo=false;wheel=null;$('#listen').setAttribute('aria-pressed','false');muteUntil=now()+.4;
+  P.demo=false;wheel=fling=null;$('#listen').setAttribute('aria-pressed','false');muteUntil=now()+.4;
   if(P.playing)setPlaying(false);
   if(rewind)seek(0,true);
   setStatus(rewind?'Fin de l\'écoute. Appuyez sur Écouter ou Lecture.':'Écoute en pause. Appuyez sur Écouter pour reprendre ici, ou Lecture pour jouer.');
@@ -1100,22 +1100,45 @@ function tlFrame(){
   const lp=$('#tlLoop');
   if(S.A!==null||S.B!==null){const a=S.A??0,b=S.B??L.beats;lp.style.display='block';lp.style.left=a/L.beats*100+'%';lp.style.width=Math.max(0,(b-a)/L.beats*100)+'%';lp.style.opacity=S.loop?1:.45}else lp.style.display='none';
 }
-let drag=null,wheel=null,focus=false;
+let drag=null,wheel=null,fling=null,focus=false;
 // pendant qu'on joue ou qu'on écoute, il ne reste que le piano et un bouton pause ; on y reste pendant un déplacement
 function syncFocus(){
-  const f=P.playing||!!wheel||!!(drag&&drag.was);if(f===focus)return;
+  const f=P.playing||!!wheel||!!(drag&&drag.was)||!!(fling&&fling.was);if(f===focus)return;
   focus=f;document.documentElement.classList.toggle('focus',f);
 }
+// l'élan : lâché en mouvement, le défilement continue et ralentit. Geste doux : à peu près l'élan d'une page web ;
+// plus il est rapide, plus il porte loin, et un grand coup (3,5 px/ms) traverse tout le morceau. Un doigt posé arrête tout.
+let trace=[],spin=[];
+const lenPx=()=>S.lesson.beats*ppbNow();
+function flickV(e){ // vitesse du doigt sur le dernier dixième de seconde, en px/ms, positive si on avance
+  const a=trace.find(p=>p[0]>e.timeStamp-100);return e.type==='pointerup'&&a?(e.clientY-a[1])/Math.max(16,e.timeStamp-a[0]):0;
+}
+function launch(v,was){
+  const a=Math.abs(v);if(a<.25)return false;
+  const s=Math.max(0,Math.min(1,(a-1.2)/2.3)),d=400*a+1.2*lenPx()*s*s;
+  fling={from:P.pos,by:Math.sign(v)*d/ppbNow(),t:now(),dur:1.6+.8*s,was};return true;
+}
+function flingStep(){
+  const f=fling;if(!f)return;
+  const u=Math.min(1,(now()-f.t)/f.dur),x=f.from+f.by*(1-(1-u)**4),end=S.lesson.beats;seek(x);
+  if(u<1&&x>0&&x<end)fling=f;else if(f.was&&x<end)setPlaying(true); // à la toute fin, Lecture repartirait du début
+}
+// pavé tactile et molette : l'appareil donne déjà l'élan, on l'amplifie quand il va vite
+function wheelGain(e,d){
+  spin=spin.filter(p=>p[0]>e.timeStamp-100&&p[1]*d>0);spin.push([e.timeStamp,d]);
+  const s=Math.max(0,Math.min(1,(Math.abs(spin.reduce((a,p)=>a+p[1],0))/100-1.5)/5));return 1+Math.max(0,lenPx()/1200-1)*s*s;
+}
 function dragStart(e,kind){
-  drag={kind,was:P.playing,y:e.clientY,pos:P.pos,id:e.pointerId};if(P.playing)setPlaying(false);
+  trace=[];drag={kind,was:P.playing||!!(fling&&fling.was),y:e.clientY,pos:P.pos,id:e.pointerId};if(P.playing)setPlaying(false);
   e.currentTarget.setPointerCapture(e.pointerId);dragMove(e);
 }
 function dragMove(e){
   if(!drag||e.pointerId!==drag.id)return;
+  trace.push([e.timeStamp,e.clientY]);if(trace.length>40)trace.shift();
   if(drag.kind==='tl'){const r=$('#tl').getBoundingClientRect();seek((e.clientX-r.left)/r.width*S.lesson.beats)}
   else{seek(drag.pos+(e.clientY-drag.y)/ppbNow())}
 }
-function dragEnd(e){if(!drag||e.pointerId!==drag.id)return;const w=drag.was,moved=Math.abs(e.clientY-drag.y)>4||drag.kind==='tl';drag=null;if(w&&moved)setPlaying(true)}
+function dragEnd(e){if(!drag||e.pointerId!==drag.id)return;const w=drag.was,moved=Math.abs(e.clientY-drag.y)>4||drag.kind==='tl',v=drag.kind==='tl'?0:flickV(e);drag=null;if(moved&&launch(v,w))return;if(w&&moved)setPlaying(true)}
 $('#tl').addEventListener('pointerdown',e=>dragStart(e,'tl'));
 $('#tl').addEventListener('pointermove',dragMove);
 $('#tl').addEventListener('pointerup',dragEnd);$('#tl').addEventListener('pointercancel',dragEnd);
@@ -1126,9 +1149,9 @@ function onWheel(e){
   e.preventDefault();if(drag)return;
   const u=e.deltaMode===1?20:e.deltaMode===2?H:1,d=(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:-e.deltaY)*u;
   if(!d)return;
-  if(P.playing){setPlaying(false);wheel={}}
-  seek(P.pos+d/ppbNow());
-  if(wheel){const w=wheel;clearTimeout(w.t);w.t=setTimeout(()=>{if(wheel===w)setPlaying(true)},250)}
+  if(P.playing||fling&&fling.was){setPlaying(false);wheel={}}
+  seek(P.pos+d*wheelGain(e,d)/ppbNow());
+  if(wheel){const w=wheel;clearTimeout(w.t);w.t=setTimeout(()=>{if(wheel!==w)return;if(P.pos<S.lesson.beats-1e-6)setPlaying(true);else wheel=null},250)}
 }
 $('#fig').addEventListener('wheel',onWheel,{passive:false});$('#tl').addEventListener('wheel',onWheel,{passive:false});
 function stepMeas(dir){
@@ -1574,7 +1597,7 @@ $('#play').onclick=async()=>{stopPreview();if(P.demo){stopDemo(false);return}
   setPlaying(!P.playing)};
 // retour au début : si ça jouait ou si on écoutait, ça repart du début
 $('#restart').onclick=()=>{stopPreview();const was=P.playing;if(was)setPlaying(false);seek(0);P.v=1;if(P.demo&&!was)P.demo=false;if(was)setPlaying(true);else setStatus('Retour au début du morceau.')};
-$('#pause').onclick=()=>{if(P.demo)stopDemo(false);else setPlaying(false);wheel=null};
+$('#pause').onclick=()=>{if(P.demo)stopDemo(false);else setPlaying(false);wheel=fling=null};
 $('#listen').onclick=()=>{stopPreview();if(P.demo&&P.playing)stopDemo(false);else{if(P.playing)setPlaying(false);startDemo()}};
 $('#hL').onclick=()=>setHands('L');$('#hB').onclick=()=>setHands('B');$('#hR').onclick=()=>setHands('R');
 $('#tMinus').onclick=()=>setTempo(S.pct-10);$('#tPlus').onclick=()=>setTempo(S.pct+10);
@@ -1649,7 +1672,7 @@ addEventListener('keydown',e=>{
 dbg.noteOn=noteOn;dbg.seek=seek;dbg.pick=id=>selectLesson(LESSONS.find(l=>l.id===id));dbg.audio=()=>({state:ac?.state||'none',raw:rawSamples.size,decoded:decodedSamples.size,voices:activeVoices.size});
 
 function loop(){
-  try{if(S.src==='mic')listenFrame();update();syncFocus();draw();tlFrame()}catch(err){console.error(err)}
+  try{if(S.src==='mic')listenFrame();flingStep();update();syncFocus();draw();tlFrame()}catch(err){console.error(err)}
   requestAnimationFrame(loop);
 }
 setZoom(S.zoom);if(store.get('accord.src','keys')==='mic')setSrc('mic');
