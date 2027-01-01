@@ -10,7 +10,7 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Suivi trop en avance** : aucune avance à tort sur les 35 premiers groupes des deux enregistrements. Il reste un cas simulé : dans un ornement joué très lentement, la note suivante peut passer avec la première.
 - **Mesures de la playlist** : le premier temps est estimé et peut être décalé. Pour les morceaux en triolets (Clair de lune), la pulsation trouvée est celle des triolets. Piste : un bouton « le premier temps est ici ».
 - **Notes fausses** : parfois non signalées, surtout une octave trop bas ou à un harmonique d'une note attendue (elles ne passent pas pour autant), et de temps en temps signalées à tort.
-- **Une main qui double l'autre à l'octave, au micro** : les deux sons se confondent, et la main grave seule peut encore passer (2 groupes sur 12 dans Succession). Le piano USB tranche tout.
+- **Une main qui double l'autre à l'octave, au micro** : les deux sons se confondent, et la main grave seule peut encore passer (2 groupes sur 12 dans Goodbye Stranger). Le piano USB tranche tout.
 - **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque, sauf s'il manque une main entière. Seul un piano USB vérifie tout.
 
 ## 01/01/2027 : mauvaise octave et main manquante refusées
