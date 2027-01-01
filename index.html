@@ -200,7 +200,6 @@ html.focus .fig canvas{border-radius:0}
       <button id="listen" aria-pressed="false">Écouter</button>
       <button id="accomp" aria-pressed="true" title="L'appli joue la main que vous ne travaillez pas">Autre main jouée</button>
       <button id="names" aria-pressed="true" title="Écrire Do, Ré, Mi… sur les notes et les touches">Noms des notes</button>
-      <button id="loose" aria-pressed="true" title="Accepter la bonne note dans une autre octave">Octave libre</button>
     </div>
     <div class="fig" id="fig"><canvas id="cv" aria-label="Notes qui tombent sur le clavier"></canvas><button id="pause" title="Pause (Espace ou Échap)" aria-label="Pause">❚❚</button><div class="ov" id="ov" hidden aria-live="polite"><button class="x" id="ovX" aria-label="Fermer le bilan">×</button><div id="report"></div></div></div>
     <p class="status" id="status">Glissez à deux doigts sur les notes (ou molette) pour avancer ou reculer. Espace : lecture ou pause, flèches : mesure précédente ou suivante.</p>
@@ -297,7 +296,7 @@ LESSONS.forEach(build);
 
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let best=store.get('accord.best',{});
-const S={lesson:LESSONS[1],mode:'wait',pct:100,src:'keys',loose:true,hands:'B',accomp:true,accompMic:false,metro:false,loop:false,A:null,B:null,oct:0,zoom:store.get('accord.zoom','piece'),names:store.get('accord.names2',true)};
+const S={lesson:LESSONS[1],mode:'wait',pct:100,src:'keys',hands:'B',accomp:true,accompMic:false,metro:false,loop:false,A:null,B:null,oct:0,zoom:store.get('accord.zoom','piece'),names:store.get('accord.names2',true)};
 const P={pos:0,playing:false,demo:false,res:[],extra:0,lastOkM:null,lastOkT:-9,hold:null,count:null,done:false,last:now(),err:null,errs:[],v:1,lastG:null,glide:null};
 const dbg=window.accordDebug={log:[],P,S};
 const bpmE=()=>S.lesson.bpm*S.pct/100;
@@ -591,6 +590,32 @@ function explain(D,ms,T,base){
   const a={};L.forEach(([m],j)=>{if(m)a[m]=(a[m]||0)+A[j]});
   return {kl,a,g:base?Math.max(0,1-kl/base):0};
 }
+/* Bonne note, mauvaise octave : les deux cordes partagent la moitié de leurs harmoniques, donc `explain` seul s'y trompe.
+   Jouée trop haut, il manque les harmoniques impaires de la note attendue ; trop bas, il y en a entre les siennes.
+   Il faut aussi que l'autre octave explique mieux la frappe. Rend {note attendue : touche jouée}. */
+const OCT={odd:.3,up:.015,half:.12,down:.03};
+function octaves(D,ms,T,N,g){
+  const out={},hz=m=>440*2**((m-69)/12);
+  const pk=(f,top)=>{const x=f/T.hz;let p=0;for(let i=Math.max(1,Math.floor(x-1));i<=Math.min(T.K-2,Math.ceil(x+1.5+x*.004));i++)if(D[i]>p&&(!top||(D[i]>=D[i-1]&&D[i]>=D[i+1])))p=D[i];return p};
+  for(const m of ms){
+    const f=hz(m),o=ms.filter(x=>x!==m).map(hz);
+    // harmoniques propres à cette note : celles des autres notes attendues ne prouvent rien
+    const own=(hs,top)=>hs.filter(h=>f*h<TP_MAX-150&&!o.some(x=>{const k=Math.round(f*h/x);return k>=1&&k<=16&&Math.abs(f*h-k*x)<14})).map(h=>pk(f*h,top));
+    const avg=l=>l.reduce((a,b)=>a+b,0)/l.length,odd=own([1,3,5]),even=own([2,4,6]),half=own(m<50?[1.5,2.5,3.5]:[.5,1.5,2.5],true),all=own([1,2,3],true);
+    const high=odd.length&&avg(odd)<OCT.odd*(even.length?avg(even):Math.max(...[2,4,6].map(h=>pk(f*h)))),low=half.length>1&&all.length&&Math.min(...half)>OCT.half*avg(all);
+    let best=null;
+    for(const d of [...(high?[12,24]:[]),...(low?[-12,-24]:[])])if(T.note[m+d]&&!ms.includes(m+d)){
+      const v=explain(D,ms.map(x=>x===m?m+d:x),T,N).g-g;if(v>(d>0?OCT.up:OCT.down)&&(!best||v>best.v))best={v,m:m+d}}
+    if(best)out[m]=best.m;
+  }
+  return out;
+}
+// comme explain, pour des notes attendues : celles jouées dans une autre octave (oct) ne comptent pas
+// lost(mine) : ce que l'explication perd sans les touches `mine` ; presque rien si elles n'ont pas été jouées
+function expect(D,ms,T,N){
+  const r=explain(D,ms,T,N);r.raw=r.g;r.lost=mine=>r.raw-explain(D,ms.filter(m=>!mine.includes(m)),T,N).g;r.oct=r.g>.1?octaves(D,ms,T,N,r.g):{};
+  const bad=Object.keys(r.oct);for(const m of bad)r.a[m]=0;r.g*=1-bad.length/ms.length;return r;
+}
 // détecteur de frappes : reçoit un spectre (dB) par image, rend {t,D} quand une frappe vient d'avoir lieu
 function strikes(){
   const H=[];let last=-9,floor=1;
@@ -614,15 +639,16 @@ function strikes(){
 const allKeys=[];for(let m=TP_LO;m<=TP_HI;m++)allKeys.push(m);
 /* Suivi : on garde une note pour chaque position possible (F). À chaque frappe, une position peut rester, avancer d'un groupe
    ou en sauter ; l'affichage n'avance que lorsque la meilleure position est nettement devant. */
-const FW={gain:6,stay:.4,stayG:3,skip:.8,far:.45,back:.6,lead:.4,need:.02,flux:.25,jump:12,fast:1.7};
+const FW={gain:6,stay:.4,stayG:3,skip:.8,far:.45,back:.6,lead:.4,need:.02,hand:.02,flux:.25,jump:12,fast:1.7};
 function follower(groups){ // groups : [{b,m:[...]}] ; per = secondes par temps, à l'allure du joueur ; jump = saut maximal
   let F=null,cur=0,tm=null,first=0; // F[k] : k = dernier groupe joué
   const f={
     reset(k,t0=-9){F=new Map([[k-1,0]]);tm=new Map([[k-1,t0]]);first=k;cur=k-1;return f},
     get cur(){return cur},
+    get at(){return tm.get(cur)??-9},
     hit(e,T,per,jump){
       const N=explain(e.D,[],T).kl,fr=explain(e.D,allKeys,T,N),memo={};
-      const ex=(a,k)=>memo[a+':'+k]??=(()=>{const ms=[...new Set(groups.slice(a,k+1).flatMap(g=>g.m))];const r=explain(e.D,ms,T,N);r.cov=ms.filter(m=>r.a[m]>FW.need).length/ms.length;return r})();
+      const ex=(a,k)=>memo[a+':'+k]??=(()=>{const ms=[...new Set(groups.slice(a,k+1).flatMap(g=>g.m))];const r=expect(e.D,ms,T,N);r.cov=ms.filter(m=>r.a[m]>FW.need).length/ms.length;return r})();
       const emit=r=>FW.gain*(r.g-Math.max(.3,fr.g))-(1-r.cov)*1.2;
       const G=new Map(),put=(k,v,how,at,a)=>{if(!G.has(k)||G.get(k)[0]<v)G.set(k,[v,how,at,a])};
       for(const [k,v] of F){const t0=tm.get(k)??-9,el=e.t-t0;
@@ -654,14 +680,27 @@ function micGroups(){
   const G=[];L.notes.forEach((n,i)=>{if(!active(n)||n.b>=end)return;const l=G[G.length-1];if(l&&n.b-l.b<=CHORD_WIN){l.i.push(i);l.m.push(n.m)}else G.push({b:n.b,i:[i],m:[n.m]})});
   det.gkey=key;det.gles=L;det.fol=null;return det.groups=G;
 }
+// mains attendues dont aucune note n'a été entendue
+const handsLeft=g=>['L','R'].filter(h=>{const l=g.i.filter(i=>S.lesson.notes[i].h===h);return l.length&&!l.some(i=>P.res[i].ok)});
+/* À deux mains, chacune doit apporter quelque chose au son : les harmoniques de l'une imitent un peu l'autre.
+   Le cas difficile est une main à une octave (ou 12e, 15e…) au-dessus d'une note de l'autre : dans le grave l'imitation est forte,
+   dans l'aigu la vraie note n'ajoute presque rien. D'où un seuil par registre. */
+function handIn(g,h,x){
+  const N=S.lesson.notes,ms=[...new Set(g.i.filter(i=>N[i].h===h).map(i=>N[i].m))],oth=g.i.filter(i=>N[i].h!==h).map(i=>N[i].m);
+  if(!oth.length)return true;
+  const lost=x.lost(ms);if(!ms.every(m=>oth.some(o=>[0,12,19,24,28,31].includes(m-o))))return lost>FW.hand;
+  const low=Math.min(...ms);return lost>(low<62?.028:.006)||(low>=68&&ms.some(m=>x.a[m]>.035));
+}
 // notes d'un groupe entendues dans la frappe ; les autres sont passées si l'accord est assez complet
-function playGroup(g,a,t){
-  const L=S.lesson;
-  for(const i of g.i)if(open(i)&&(a[L.notes[i].m]||0)>FW.need)noteOn(L.notes[i].m,t,'mic',i);
+function playGroup(g,x,t){
+  const N=S.lesson.notes,a=x.a,oct=i=>x.oct[N[i].m];
+  for(const i of g.i)if(open(i)&&oct(i))noteOn(oct(i),t,'mic'); // avant les notes justes, qui effaceraient l'erreur
+  const there={L:handIn(g,'L',x),R:handIn(g,'R',x)};
+  for(const i of g.i)if(open(i)&&there[N[i].h]&&(a[N[i].m]||0)>FW.need)noteOn(N[i].m,t,'mic',i);
   const rest=g.i.filter(open);if(!rest.length)return true;
   // dans un accord de trois notes ou plus, les harmoniques en cachent parfois une ; mais chaque main attendue doit avoir été entendue
-  const heard=h=>g.i.some(i=>L.notes[i].h===h&&P.res[i].ok);
-  if(rest.length>Math.floor(g.i.length/3)||rest.some(i=>!heard(L.notes[i].h)))return false;
+  // (en Tempo, où l'on ne peut pas rejouer, la moitié suffit)
+  if(rest.length>Math.floor(g.i.length/(waits()?3:2))||rest.some(oct)||handsLeft(g).length)return false;
   rest.forEach(i=>{P.res[i].ok=true;P.res[i].unv=true});if(waits())groupDone(g.b,t);return true;
 }
 function listenFrame(){
@@ -678,28 +717,35 @@ function listenFrame(){
   anF.getFloatFrequencyData(spec);
   const T=templates(ac.sampleRate/anF.fftSize),e=det.str.push(t,spec,T);
   if(!e||!P.playing||P.demo||e.t<muteUntil||(P.count&&P.pos<P.count.end))return;
-  const G=micGroups();if(!G.length)return;
+  const G=micGroups(),L=S.lesson;if(!G.length)return;
   const bps=bpmE()/60,log=o=>{hits.push({t:+t.toFixed(2),flux:+e.fl.toFixed(2),...o});if(hits.length>200)hits.shift()};
   let r,cur=null,rest=false;
   if(waits()){
     const g0=groupStart(),k0=G.findIndex(g=>g0!==null&&Math.abs(g.b-g0)<=CHORD_WIN);if(k0<0)return;
     if(!det.fol||(det.fol.cur!==k0&&det.fol.cur!==k0-1))det.fol=follower(G).reset(k0,det.from??e.t-9);
-    const was=det.fol.cur;
+    const was=det.fol.cur;let at=det.fol.at; // heure du dernier groupe entendu
     r=det.fol.hit(e,T,1/(bps*(S.mode==='follow'?Math.max(.35,Math.min(1,P.v)):1)),S.mode==='follow'?FW.jump:2);
     rest=r.how==='stay';cur=r.best;
     if(cur>was||(cur===k0&&!rest)){
-      const first=Math.max(r.how==='span'?r.a:cur,k0);
-      if(G[first].b>g0+CHORD_WIN)skipBefore(G[first].b);
-      const x=r.ex(first,cur);
-      for(let k=first;k<=cur;k++)if(!playGroup(G[k],x.a,e.t)&&k<cur)skipBefore(G[k+1].b);
+      const first=Math.max(r.how==='span'?r.a:cur,k0),x=r.ex(first,cur);
+      // on ne quitte pas un groupe dont une main manque, sauf si la suite fait entendre cette main : il a alors été mal capté
+      const H=x.g<r.fr.g*.4?[]:['L','R'].filter(h=>G[cur].i.some(i=>L.notes[i].h===h)&&handIn(G[cur],h,x));
+      const stop=k=>handsLeft(G[k]).some(h=>!H.includes(h));
+      let held=null;for(let k=k0;k<first&&held===null;k++)if(stop(k))held=k;
+      if(held!==null){if(held>k0)skipBefore(G[held].b);const y=r.ex(held,held);if(y.g>r.fr.g*.7){playGroup(G[held],y,e.t);at=e.t}}
+      else{
+        if(first>k0)skipBefore(G[first].b);
+        for(let k=first;k<=cur;k++)if(!playGroup(G[k],x,e.t)&&k<cur){if(stop(k)){held=k;at=e.t;break}skipBefore(G[k+1].b)}
+      }
+      if(held!==null){cur=held;det.fol.reset(held,at)}
     }
   }else{
     // Tempo : parmi les groupes attendus en ce moment, celui (ou les deux ou trois voisins) qui explique le mieux la frappe
     const p=P.pos-(t-e.t)*bps,w=winBeats(),C=G.filter(g=>Math.abs(g.b-p)<w&&g.i.some(open)),N=explain(e.D,[],T).kl,fr=explain(e.D,allKeys,T,N);let best=null;
-    for(let i=0;i<C.length;i++)for(let j=i;j<Math.min(C.length,i+3);j++){const x=explain(e.D,[...new Set(C.slice(i,j+1).flatMap(g=>g.m))],T,N),v=x.g-.04*(j-i)-.05*Math.min(...C.slice(i,j+1).map(g=>Math.abs(g.b-p)))/w;if(!best||v>best.v)best={v,x,l:C.slice(i,j+1)}}
-    if(best&&best.x.g>.1&&best.x.g>fr.g*.35)for(const g of best.l){playGroup(g,best.x.a,e.t);const o=g.i.filter(open);if(o.length&&o.length<=g.i.length/2)o.forEach(i=>{P.res[i].ok=true;P.res[i].unv=true})}
+    for(let i=0;i<C.length;i++)for(let j=i;j<Math.min(C.length,i+3);j++){const x=expect(e.D,[...new Set(C.slice(i,j+1).flatMap(g=>g.m))],T,N),v=x.g-.04*(j-i)-.05*Math.min(...C.slice(i,j+1).map(g=>Math.abs(g.b-p)))/w;if(!best||v>best.v)best={v,x,l:C.slice(i,j+1)}}
+    if(best&&best.x.g>.1&&best.x.g>fr.g*.35)for(const g of best.l)playGroup(g,best.x,e.t);
     else rest=true;
-    r={N,fr};
+    r={N,fr,ex:k=>expect(e.D,[...new Set(G[k].m)],T,N)};
   }
   // frappe que la partition n'explique pas : quelle touche ? Une note doit l'expliquer nettement à elle seule
   let bad=null;
@@ -707,6 +753,10 @@ function listenFrame(){
     const top=Object.entries(r.fr.a).map(([m,v])=>[+m,v]).sort((x,y)=>y[1]-x[1]).slice(0,4).map(([m])=>({m,g:explain(e.D,[m],T,r.N).g})).sort((x,y)=>y.g-x.g)[0];
     const near=waits()?[det.fol.cur,det.fol.cur+1,det.fol.cur+2]:G.map((g,k)=>k).filter(k=>Math.abs(G[k].b-P.pos)<1.5);
     if(top.g>.2&&top.g>r.fr.g*.4&&!near.some(k=>G[k]&&G[k].m.some(m=>[0,12,19,24,28,31].includes(Math.abs(m-top.m)))))bad=top.m;
+    if(bad===null){ // la note attendue, dans une autre octave
+      const k=waits()?G.findIndex(g=>g.i.some(open)&&g.b>=groupStart()-CHORD_WIN):near.filter(k=>G[k].i.some(open)).sort((a,b)=>Math.abs(G[a].b-P.pos)-Math.abs(G[b].b-P.pos))[0];
+      const x=G[k]&&r.ex(k,k);if(x&&x.raw>r.fr.g*.4)bad=Object.values(x.oct)[0]??null;
+    }
     if(bad!==null)noteOn(bad,e.t,'mic');
   }
   log({k:cur,b:cur!==null&&G[cur]?G[cur].b:null,how:r.how,g:cur!==null&&cur>=0?+r.ex(cur,cur).g.toFixed(2):null,free:+r.fr.g.toFixed(2),bad});
@@ -831,7 +881,8 @@ function noteOn(m,t,src,want){
     if(want!==undefined&&!open(want))return;
     if(waits()){g=groupStart();if(g!==null)L.notes.forEach((n,i)=>{if(active(n)&&!P.res[i].ok&&Math.abs(n.b-g)<=CHORD_WIN)cand.push(i)})}
     else L.notes.forEach((n,i)=>{const r=P.res[i];if(active(n)&&!r.ok&&!r.miss&&Math.abs(n.b-p)<winB)cand.push(i)});
-    let hit=want!==undefined&&cand.includes(want)?want:cand.filter(i=>m===L.notes[i].m||(S.loose&&((m-L.notes[i].m)%12+12)%12===0)).sort((a,b)=>Math.abs(L.notes[a].b-p)-Math.abs(L.notes[b].b-p))[0];
+    // la touche exacte ; seul le clavier d'ordinateur, trop court pour deux mains, peut jouer dans une autre octave
+    let hit=want!==undefined&&cand.includes(want)?want:cand.filter(i=>m===L.notes[i].m||(src==='kbd'&&((m-L.notes[i].m)%12+12)%12===0)).sort((a,b)=>Math.abs(L.notes[a].b-p)-Math.abs(L.notes[b].b-p))[0];
     if(hit===undefined&&want!==undefined)return;
     // mode Suivi : après une erreur, si le pianiste a continué, on le rejoint : note du groupe suivant,
     // ou deux notes de suite reconnues un peu plus loin
@@ -839,6 +890,8 @@ function noteOn(m,t,src,want){
       const gs=nextGroups(5),has=(k,q)=>gs[k]?gs[k].i.find(i=>L.notes[i].m===q):undefined;
       let k=0;
       if(P.heard&&P.heard.m!==m&&t-P.heard.t<2.5)for(let j=2;j<gs.length&&!k;j++)if(has(j-1,P.heard.m)!==undefined&&has(j,m)!==undefined)k=j;
+      // une main restée muette : la suite doit la faire entendre, sinon on continuerait à une seule main
+      if(k){const all={i:L.notes.map((n,i)=>i).filter(i=>active(L.notes[i])&&L.notes[i].b>=g-CHORD_WIN&&L.notes[i].b<gs[k-1].b-CHORD_WIN)},H=[has(k-1,P.heard.m),has(k,m)].map(i=>L.notes[i].h);if(handsLeft(all).some(h=>!H.includes(h)))k=0}
       if(k){skipBefore(gs[k].b);g=gs[k].b;cand=gs[k].i;hit=has(k,m)}
       P.heard={m,t};
     }
@@ -1499,7 +1552,7 @@ $('#lessons').addEventListener('click',e=>{
   const b=e.target.closest('button');if(b){$('#sheet').hidden=true;selectLesson(LESSONS.find(l=>l.id===b.dataset.id))}
 });
 /* ---------- mode téléphone : le piano occupe l'écran, le reste passe dans le menu ---------- */
-const movable=['.top','#libBar','#lessons','#metro','#zoomSeg','#accomp','#loose','#names','.note'].map(sel=>{const el=document.querySelector(sel),ph=document.createComment(sel);el.before(ph);return {el,ph}});
+const movable=['.top','#libBar','#lessons','#metro','#zoomSeg','#accomp','#names','.note'].map(sel=>{const el=document.querySelector(sel),ph=document.createComment(sel);el.before(ph);return {el,ph}});
 let phone=null;
 function applyMode(){
   const on=Math.min(innerWidth,innerHeight)<540;
@@ -1508,7 +1561,7 @@ function applyMode(){
   if(on){const body=$('#sheetBody'),secs=document.createElement('div');secs.className='secs';
     const sub=document.createElement('p');sub.className='sheetSub';sub.textContent='Réglages';
     const get=sel=>movable.find(m=>m.el.matches(sel)).el;
-    ['#metro','#zoomSeg','#accomp','#loose','#names'].forEach(x=>secs.append(get(x)));
+    ['#metro','#zoomSeg','#accomp','#names'].forEach(x=>secs.append(get(x)));
     body.append(get('#libBar'),get('#lessons'),sub,get('.top'),secs);}
   else{movable.forEach(({el,ph})=>ph.after(el));$('#sheetBody').innerHTML='';$('#sheet').hidden=true}
   setPlaying(P.playing);layout();
@@ -1557,7 +1610,6 @@ $('#accomp').onclick=()=>{
 };
 const showNames=on=>{S.names=on;store.set('accord.names2',on);$('#names').setAttribute('aria-pressed',String(on))};
 $('#names').onclick=()=>showNames(!S.names);showNames(S.names);
-$('#loose').onclick=()=>{S.loose=!S.loose;$('#loose').setAttribute('aria-pressed',String(S.loose))};
 $('#ovX').onclick=hideOv;
 function setSrc(s){S.src=s;showAccomp();store.set('accord.src',s);['Mic','Usb','Keys'].forEach(k=>$('#src'+k).setAttribute('aria-pressed',String(k.toLowerCase()===s)))}
 $('#srcKeys').onclick=()=>{setSrc('keys');setStatus('Mode clavier : cliquez les touches ou utilisez le clavier de l\'ordinateur.')};
