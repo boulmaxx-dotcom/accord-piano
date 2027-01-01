@@ -33,7 +33,7 @@ Appli de piano à notes qui tombent : elle écoute le joueur (micro, piano USB, 
 - **MIDI** : `parseMidi`, `midiSpec`, `splitHandsDP` (répartition des mains, coûts dans `HAND` ; à contrôler avec `essais/mains.js`), `beatGrid` (temps et mesures).
 - **Plein piano** : `syncFocus` met `html.focus` pendant la lecture ou l'écoute ; tout est caché sauf le piano et `#pause` (Espace, Échap). Un essai automatique ne peut donc plus cliquer sur les réglages pendant la lecture.
 - **Vraies mains** : `handsFrom` lit `midi/mains.json` (identifiant YouTube : `n` = nombre de notes, `h` = un bit par note en hexadécimal, 1 = gauche, notes triées par temps puis hauteur). Si le nombre de notes ne correspond plus au MIDI, on revient à `splitHandsDP`. Faits : Spider-Man et Nocturne. Faisables, la vidéo montrant les mains ou une couleur par main : tous les autres sauf Mr Mme et Homelander. Méthode : à chaque attaque, repérer les deux mains dans l'image par leur couleur sur une bande au bas du clavier, et donner la note à la plus proche.
-- **Déplacement** : `dragStart` (glisser), `onWheel` (deux doigts sur le pavé tactile, molette), `stepMeas` (flèches). Tous passent par `seek`.
+- **Déplacement** : `dragStart` (glisser), `onWheel` (deux doigts sur le pavé tactile, molette), `stepMeas` (flèches). Tous passent par `seek`. Élan : `launch` (doigt ou souris lâchés en mouvement, portée selon la vitesse), `flingStep` (à chaque image), `wheelGain` (pavé tactile amplifié quand il va vite). `fling` est annulé par `seek`, `setPlaying` et `stopDemo`.
 - **Écouter** ne joue que la main choisie ; « Autre main jouée » ne concerne que Lecture.
 - **Ordinateur** : au-delà de 900 px de large, la page est une colonne flexible qui tient dans la fenêtre, clavier compris.
 - **Téléphone** : `applyMode` déplace les réglages dans le menu ☰ quand le petit côté fait moins de 540 px. Un nouveau réglage doit être ajouté à `movable` **et** à la liste de `applyMode`. La boucle A-B (`#loopSeg`, `loopUi`) reste dans la barre : elle se règle en regardant la partition.
@@ -102,6 +102,7 @@ node essais/enregistrement.js prise.m4a p29JUpsOSTE   # un vrai enregistrement d
 node essais/clavier.js                             # trois modes sans micro, bilans, métronome
 node essais/ordi.js                                # ordinateur : deux doigts, une seule main, clavier visible
 node essais/boucle.js                              # boucle A-B : téléphone couché, debout, ordinateur, dans les quatre modes
+node essais/elan.js                                # élan du défilement : doigt, souris, pavé tactile ; un seul format : couché, debout ou ordinateur
 node essais/ios.js                                 # appli iPhone / iPad : page et pont, avec un faux piano
 node essais/mains.js                               # répartition des mains, sans navigateur ni serveur
 node essais/maj.js                                 # mise à jour automatique, de HEAD à la copie de travail
