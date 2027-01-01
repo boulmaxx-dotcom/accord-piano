@@ -2,8 +2,8 @@
 // node essais/enregistrement.js <fichier audio> [morceau] [mode] [volume] [bruit]   sortie : une ligne par groupe de notes accepté, avec l'heure dans l'enregistrement
 // Il faut ffmpeg. Le dépôt est public : ne jamais y ajouter l'enregistrement de quelqu'un.
 const {chromium}=require('playwright'),fs=require('fs'),{execFileSync}=require('child_process');
-exports.run=async(o)=>{const {port=8000,file,id='p29JUpsOSTE',gain=1,noise=0,mode='#mFollow',hand='B',start=0,fps=60}=o;
- const pcm=execFileSync('ffmpeg',['-v','error','-i',file,'-ac','1','-ar','48000','-f','s16le','-'],{maxBuffer:1<<28});
+exports.run=async(o)=>{const {port=8000,file,id='p29JUpsOSTE',gain=1,noise=0,mode='#mFollow',hand='B',start=0,fps=60,seeks=[]}=o; // seeks : [{t,b}], replacer le morceau au temps b à l'heure t (voir octave.js)
+ const pcm=o.pcm||execFileSync('ffmpeg',['-v','error','-i',file,'-ac','1','-ar','48000','-f','s16le','-'],{maxBuffer:1<<28});
  const b=o.browser||await chromium.launch(),p=await b.newPage({viewport:{width:844,height:390}});
  p.setDefaultTimeout(8000);p.on('pageerror',e=>console.log('PAGEERR',e.message));p.on('console',m=>m.type()==='error'&&console.log('CONSOLE',m.text().slice(0,200)));
  await p.addInitScript(()=>{
@@ -32,14 +32,15 @@ exports.run=async(o)=>{const {port=8000,file,id='p29JUpsOSTE',gain=1,noise=0,mod
  for(let k=0;k<40&&await p.evaluate(i=>accordDebug.S.lesson.id!==i,full);k++){await p.evaluate(i=>document.querySelector(`#lessons button[data-id="${i}"] b`)?.click(),full);await p.waitForTimeout(150)}
  if(hand!=='B')await p.evaluate(h=>document.querySelector('#h'+h).click(),hand);
  await p.evaluate(([x,g,n])=>__load(x,g,n),[pcm.toString('base64'),gain,noise]);
- const r=await p.evaluate(async([start,fps,len])=>{const {S,P}=accordDebug,N=S.lesson.notes;accordDebug.seek(start);
+ const r=await p.evaluate(async([start,fps,len,seeks])=>{const {S,P}=accordDebug,N=S.lesson.notes;accordDebug.seek(start);
   await __go();document.querySelector('#play').click();for(let i=0;i<20&&!P.playing;i++)await new Promise(r=>setTimeout(r,50));
   const G=[];N.forEach((n,i)=>{const h=S.hands;if(h!=='B'&&n.h!==h)return;const l=G[G.length-1];l&&n.b-l.b<=.08?l.i.push(i):G.push({b:n.b,i:[i]})});
-  const out=[],pos=[];
+  const out=[],pos=[],checks=[];let sk=0;
   for(let k=0;k<len*fps;k++){__step(1000/fps);const t=k/fps;
+   if(sk<seeks.length&&t>=seeks[sk].t){checks.push({res:P.res.map(r=>r.ok?r.unv?'u':'o':r.miss?'m':'.').join(''),errs:P.errs.map(e=>e.m)});P.errs=[];accordDebug.seek(seeks[sk++].b,true)}
    for(const g of G)if(!g.done&&g.i.every(i=>P.res[i].ok||P.res[i].miss)){g.done=1;out.push({t:+t.toFixed(2),b:g.b,m:g.i.map(i=>N[i].m),unv:g.i.filter(i=>P.res[i].unv).map(i=>N[i].m)})}
    if(!(k%6))pos.push(+P.pos.toFixed(2));if(!P.playing)break}
-  return {src:S.src,out,pos,errs:P.errs.map(e=>({b:e.b,m:e.m,want:e.want})),log:accordDebug.log.slice(),hits:(accordDebug.hits||[]).slice()}},[start,fps,pcm.length/2/48000]);
+  return {checks,src:S.src,out,pos,errs:P.errs.map(e=>({b:e.b,m:e.m,want:e.want})),log:accordDebug.log.slice(),hits:(accordDebug.hits||[]).slice()}},[start,fps,pcm.length/2/48000,seeks]);
  await p.close();if(!o.browser)await b.close();return r};
 if(require.main===module)(async()=>{const [,,file,id,mode='#mFollow',gain=1,noise=0]=process.argv,r=await exports.run({file,id,mode,gain:+gain,noise:+noise,port:process.env.PORT||8000});
  for(const g of r.out)console.log(g.t.toFixed(2)+' s','temps',g.b.toFixed(2),'touches',g.m.join(' '),g.unv.length?'(non vérifiées : '+g.unv.join(' ')+')':'');

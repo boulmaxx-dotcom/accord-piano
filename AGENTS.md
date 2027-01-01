@@ -58,14 +58,19 @@ Aucun navigateur courant ne lit un piano USB sur iPhone et iPad : Safari n'a pas
 
 ## Micro : comment une note est validée
 
-Réglé sur deux enregistrements d'un vrai piano (Nocturne op. 9 n° 2, avec et sans pédale). Quatre étapes :
+Réglé sur deux enregistrements d'un vrai piano (Nocturne op. 9 n° 2, avec et sans pédale). Cinq étapes :
 
 1. **`strikes`** repère une frappe : le spectre (FFT 8192) gagne d'un coup de l'énergie par rapport à 0,067 s plus tôt. La mesure est relative au niveau du moment, donc indépendante du volume. La frappe est décrite par `D`, ce qu'elle **ajoute** au spectre (après moins avant) : les cordes qui résonnent déjà s'annulent.
 2. **`explain`** explique `D` par une somme de gabarits (`templates`) : deux timbres par touche, plus six bosses larges pour le choc du marteau et la mécanique. `g` = part expliquée en plus de ce que le bruit seul explique ; `a[m]` = part de la touche `m`.
 3. **`follower`** (Attente et Suivi) compare les groupes de la partition. `F[k]` note chaque position possible ; à chaque frappe elle peut rester (fausse note, bruit), reprendre le groupe, avancer ou sauter. L'affichage suit la meilleure. **Sans frappe, rien n'avance.** Il ne lit que la partition, jamais le volume.
-4. **`playGroup`** valide les touches entendues. L'accord passe si toutes sont là, ou, à partir de trois notes, s'il en manque au plus un tiers et que chaque main a été entendue (`unv`).
+4. **`octaves`** (par `expect`, qui remplace `explain` pour les notes attendues) refuse la bonne note jouée dans une autre octave : il manque les harmoniques impaires de la note attendue (jouée trop haut), ou il y en a entre les siennes (trop bas). L'octave jouée est signalée en rouge.
+5. **`playGroup`** valide les touches entendues. À deux mains, `handIn` exige que chacune apporte quelque chose au son. L'accord passe si toutes sont là, ou, à partir de trois notes, s'il en manque au plus un tiers et que chaque main a été entendue (`unv`).
 
-En Tempo, l'étape 3 est remplacée par le choix du groupe qui explique le mieux la frappe parmi ceux attendus à ce moment. YIN n'affiche plus que la hauteur hors lecture.
+En Tempo, l'étape 3 est remplacée par le choix du groupe qui explique le mieux la frappe parmi ceux attendus à ce moment. **Une main manque** : on ne quitte pas un groupe tant qu'une des mains attendues est restée muette (`handsLeft`, `stop` dans `listenFrame`, même règle dans `noteOn` pour le piano USB). Seule exception, le rattrapage : si la suite fait entendre cette main, le groupe avait été mal capté.
+
+**Octaves hors micro** : piano USB et touches à l'écran, touche exacte. Seul le clavier d'ordinateur (`kbd`), trop court pour deux mains, accepte une autre octave.
+
+YIN n'affiche plus que la hauteur hors lecture.
 
 Une fausse note est signalée quand la frappe n'est expliquée par aucun groupe proche et qu'une seule touche l'explique nettement.
 
@@ -73,6 +78,8 @@ Une fausse note est signalée quand la frappe n'est expliquée par aucun groupe 
 |---|---|---|
 | `flux` | 0,25 | force minimale d'une frappe. Une fausse frappe coûte peu, une frappe manquée décale le suivi : garder bas |
 | `need` | 0,02 | part minimale pour dire qu'une touche a sonné |
+| `hand` | 0,02 | ce qu'une main doit apporter à l'explication pour compter comme jouée ; `handIn` a ses propres seuils quand elle double l'autre à l'octave |
+| `OCT` | | seuils d'octave. `odd` : 0,32 au plus bas sur les vraies prises pour une note juste, 0,17 ou moins une octave trop haut |
 | `gain` | 6 | poids de la ressemblance entre la frappe et le groupe |
 | `stay`, `stayG` | 0,4 et 3 | coût de rester sur place ; il monte si la frappe contient des notes nettes. Plus haut : saute plus facilement après une fausse note |
 | `skip`, `far` | 0,8 et 0,45 | coût du premier groupe sauté, puis de chaque suivant |
@@ -86,7 +93,7 @@ La décision tombe environ 0,15 s après la frappe : c'est le temps que la fenê
 
 **Diagnostic** : `accordDebug.hits` garde les 200 dernières frappes entendues : `k` et `b` = position retenue, `how` = `play`, `span` (groupes très rapprochés), `again` ou `stay`, `g` = part expliquée par le groupe, `free` = part expliquée par n'importe quelles touches, `bad` = fausse note signalée. Le meilleur outil reste un enregistrement du piano, rejoué par `essais/enregistrement.js`.
 
-**À vérifier après un changement** : un enregistrement réel si on en a un, puis `lent.js` (avance à tort), `continu.js` (décroche) et `micro.js` (fausses notes).
+**À vérifier après un changement** : un enregistrement réel si on en a un, puis `octave.js` et `une-main.js`, `lent.js` (avance à tort), `continu.js` (décroche) et `micro.js` (fausses notes).
 
 ## Essais
 
@@ -99,6 +106,8 @@ node essais/avance.js jingle .5 2                  # pièce qui résonne : morce
 node essais/lent.js lib:p29JUpsOSTE pedale 0       # jeu lent avec arrêts : morceau, cas, début, main (B, R ou L)
 node essais/continu.js elise '#mFollow' 1          # jeu sans s'arrêter : morceau, mode, vitesse
 node essais/enregistrement.js prise.m4a p29JUpsOSTE   # un vrai enregistrement dans la vraie détection, en 3 s
+node essais/octave.js                              # mauvaise octave, une seule main : piano USB et faux micro
+node essais/une-main.js                            # une suite entière avec une seule main : doit s'arrêter
 node essais/clavier.js                             # trois modes sans micro, bilans, métronome
 node essais/ordi.js                                # ordinateur : deux doigts, une seule main, clavier visible
 node essais/boucle.js                              # boucle A-B : téléphone couché, debout, ordinateur, dans les quatre modes

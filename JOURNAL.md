@@ -9,8 +9,20 @@ Le plus récent en haut. Pour chaque changement : ce qui a été demandé ou con
 - **Suivi après plusieurs fausses notes de suite** : il attend, puis rejoint le joueur dès qu'une ou deux frappes correspondent nettement. Sur la fin des deux enregistrements, où la main gauche s'écarte de la partition, il a fallu jusqu'à 8 s.
 - **Suivi trop en avance** : aucune avance à tort sur les 35 premiers groupes des deux enregistrements. Il reste un cas simulé : dans un ornement joué très lentement, la note suivante peut passer avec la première.
 - **Mesures de la playlist** : le premier temps est estimé et peut être décalé. Pour les morceaux en triolets (Clair de lune), la pulsation trouvée est celle des triolets. Piste : un bouton « le premier temps est ici ».
-- **Notes fausses** : parfois non signalées, surtout à une octave ou un harmonique d'une note attendue (volontaire), et de temps en temps signalées à tort.
-- **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque. Seul un piano USB vérifie tout.
+- **Notes fausses** : parfois non signalées, surtout une octave trop bas ou à un harmonique d'une note attendue (elles ne passent pas pour autant), et de temps en temps signalées à tort.
+- **Une main qui double l'autre à l'octave, au micro** : les deux sons se confondent, et la main grave seule peut encore passer (2 groupes sur 12 dans Succession). Le piano USB tranche tout.
+- **Accord au micro** : une note sur trois peut rester non vérifiée, à condition que chaque main ait été entendue. Une note manquante d'un accord de deux notes fait attendre ; jouer la suite débloque, sauf s'il manque une main entière. Seul un piano USB vérifie tout.
+
+## 01/01/2027 : mauvaise octave et main manquante refusées
+
+- **Signalé** : la bonne note jouée une octave au-dessus ou au-dessous était acceptée ; à deux mains, une seule main bien jouée faisait avancer les deux.
+- **Cause, octave** : au piano USB, le réglage « Octave libre » était allumé par défaut. Au micro, une note et son octave partagent la moitié de leurs harmoniques, et rien ne vérifiait l'autre moitié.
+- **Cause, une main** : au micro, la note suivante entendue faisait sauter le groupe en cours, main manquante comprise ; et une trace de 2 % suffisait pour croire une main jouée.
+- **Fait** : « Octave libre » supprimé, sauf pour le clavier d'ordinateur, trop court pour deux mains. Au micro, `octaves`, `handIn` et la règle « une main manque » (voir `AGENTS.md`). L'octave jouée s'allume en rouge quand elle est reconnue.
+- **Mesuré au faux micro** : main droite seule sur 24 groupes du Nocturne, 23 passaient, 4 maintenant ; main gauche seule en Suivi, 24 avant, 0 maintenant. Jeu juste à deux mains : tout passe, comme avant. Nouveaux essais `octave.js` et `une-main.js`.
+- **Sur les deux vraies prises**, en Suivi : même avancée qu'avant jusqu'aux premières erreurs de jeu. En Attente, l'appli s'arrête désormais (29,9 temps) sur un groupe dont une main n'a pas été entendue, au lieu de le sauter.
+- **Contrepartie** : si le micro rate une main, le défilement attend plus longtemps avant de rattraper le joueur (jusqu'à 4 temps dans `continu.js` sur le Nocturne, contre 1,4). Si cela gêne, rejouer la main affichée débloque.
+- **Pas vérifié** : un vrai piano avec des octaves fausses volontaires ; les vraies prises n'en contiennent pas.
 
 ## 01/01/2027 : élan du défilement
 
